@@ -58,7 +58,7 @@ object RainPlanner {
                 totalEstimatedMm = 0.0,
                 confidenceRating = if (coverageHours >= 12) "High Confidence" else "Moderate Confidence",
                 summaryHeadline = headline,
-                detailedReasoning = "Numerical weather prediction models project minimal precipitation probability (below 30%) across the next $coverageHours hours. Outdoor activities are favorable.",
+                detailedReasoning = "Rain is unlikely over the next $coverageHours hours (chance stays below 30%).",
                 modelLastUpdatedAt = modelUpdatedAt
             )
         }

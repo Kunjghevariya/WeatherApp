@@ -96,7 +96,7 @@ class ExampleUnitTest {
         val recs = ActivityCalculator.evaluateActivities(current, hourly, UserSettings())
         val walkingRec = recs.first { it.activity == ActivityType.WALKING }
         assertTrue(walkingRec.scorePercent >= 80)
-        assertEquals("Optimal", walkingRec.ratingLabel)
+        assertEquals("Good", walkingRec.ratingLabel)
     }
 
     @Test

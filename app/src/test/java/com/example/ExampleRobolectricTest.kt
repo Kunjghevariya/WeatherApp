@@ -25,7 +25,7 @@ class ExampleRobolectricTest {
     val tabs = MainTab.values()
     assertEquals(5, tabs.size)
     assertEquals("Today", tabs[0].title)
-    assertEquals("Timeline", tabs[1].title)
+    assertEquals("Forecast", tabs[1].title)
     assertEquals("Plan", tabs[2].title)
     assertEquals("Places", tabs[3].title)
     assertEquals("You", tabs[4].title)

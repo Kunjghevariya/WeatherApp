@@ -47,7 +47,11 @@ data class HourlyPoint(
     val windCardinal: String,
     val humidityPercent: Int,
     val isDaylight: Boolean = true,
-    val pressureHpa: Double? = null
+    val pressureHpa: Double? = null,
+    val epochMs: Long = 0L,
+    val cloudCoverPercent: Int? = null,
+    val uvIndex: Double? = null,
+    val feelsLikeC: Double? = null
 )
 
 data class DailyPoint(
@@ -91,13 +95,34 @@ data class ActivityFactor(
     val text: String
 )
 
+data class HourlyActivityScore(
+    val hourLabel: String,
+    val timeIso: String,
+    val epochMs: Long,
+    val scorePercent: Int,
+    val temperatureC: Double = 0.0,
+    val precipProbability: Int = 0,
+    val windSpeedKmh: Double = 0.0,
+    val symbolCode: String = "clearsky_day",
+    val dateLabel: String = "",
+    val reasons: List<String> = emptyList()
+)
+
 data class ActivityRecommendation(
     val activity: ActivityType,
     val scorePercent: Int,            // 0 - 100
-    val ratingLabel: String,          // "Optimal", "Good", "Moderate", "Unfavorable"
-    val bestWindowLabel: String,      // e.g. "07:00 – 10:00"
+    val ratingLabel: String,          // "Good", "Fair", "Poor"
+    val bestWindowLabel: String,      // e.g. "Today, 15:00 – 17:00"
     val currentSuitabilityText: String,
-    val factors: List<ActivityFactor>
+    val factors: List<ActivityFactor>,
+    val bestWindowEpochMs: Long = 0L,
+    val alternativeWindowLabel: String = "",
+    val hourlyScores: List<HourlyActivityScore> = emptyList(),
+    val bestWindowScore: Int = 0,
+    val bestWindowSummary: String = "",
+    val bestWindowStartIndex: Int = -1,
+    val bestWindowEndIndex: Int = -1,
+    val practicalDaytimeWindowLabel: String = ""
 )
 
 enum class AlertSeverity {
@@ -137,18 +162,18 @@ data class DataFreshness(
 )
 
 val DEFAULT_HOME_CARDS = listOf(
+    "time_travel",
     "hourly",
     "rain_window",
     "daily",
+    "metrics",
     "air_health",
-    "radar",
-    "time_travel",
-    "wardrobe",
     "activity",
+    "wardrobe",
     "sun_moon",
     "wind_pressure",
     "barometer",
-    "metrics"
+    "radar"
 )
 
 data class UserSettings(

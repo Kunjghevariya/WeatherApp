@@ -2,61 +2,86 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.WeatherUiState
 import com.example.ui.WeatherViewModel
+import com.example.ui.components.SkyIntensity
+import com.example.ui.theme.WeatherFlowThemeTokens
 
 /**
- * Standardized navigation tab definitions for the five primary destinations:
- * Today, Timeline, Plan, Places, and You.
+ * Five primary bottom-bar destinations:
+ * Today, Forecast, Plan, Places, and You.
  */
 enum class MainTab(
     val title: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    TODAY("Today", Icons.Filled.WbSunny, Icons.Outlined.WbSunny),
-    TIMELINE("Timeline", Icons.Filled.Schedule, Icons.Outlined.Schedule),
-    PLAN("Plan", Icons.AutoMirrored.Filled.DirectionsRun, Icons.AutoMirrored.Outlined.DirectionsRun),
-    PLACES("Places", Icons.Filled.LocationOn, Icons.Outlined.LocationOn),
-    YOU("You", Icons.Filled.Person, Icons.Outlined.Person)
+    TODAY("Today", Icons.Outlined.WbSunny, Icons.Outlined.WbSunny),
+    TIMELINE("Forecast", Icons.Outlined.Schedule, Icons.Outlined.Schedule),
+    PLAN("Plan", Icons.AutoMirrored.Outlined.DirectionsRun, Icons.AutoMirrored.Outlined.DirectionsRun),
+    PLACES("Places", Icons.Outlined.LocationOn, Icons.Outlined.LocationOn),
+    YOU("You", Icons.Outlined.Person, Icons.Outlined.Person)
 }
 
-/**
- * NavigationHost component that switches between the five tabs using the state variable [currentTab],
- * ensuring each tab points to its respective UI component:
- * - Today -> HomeScreen
- * - Timeline -> TimelineScreen
- * - Plan -> PlannerScreen
- * - Places -> PlacesScreen
- * - You -> YouScreen
- */
 @Composable
 fun NavigationHost(
     currentTab: MainTab,
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
+    scrollToTopSignal: Int,
     onNavigateToTab: (MainTab) -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToWidgets: () -> Unit,
     onNavigateToTrustCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = uiState.userSettings.reducedMotion
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -64,7 +89,10 @@ fun NavigationHost(
     ) {
         AnimatedContent(
             targetState = currentTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                val duration = if (reducedMotion) 0 else 210
+                fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+            },
             modifier = Modifier.fillMaxSize(),
             label = "NavigationHostTabTransition"
         ) { tab ->
@@ -72,31 +100,34 @@ fun NavigationHost(
                 MainTab.TODAY -> HomeScreen(
                     uiState = uiState,
                     viewModel = viewModel,
+                    scrollToTopSignal = scrollToTopSignal,
                     onNavigateToPlaces = { onNavigateToTab(MainTab.PLACES) },
                     onNavigateToTrustCenter = onNavigateToTrustCenter,
                     onNavigateToPlanner = { onNavigateToTab(MainTab.PLAN) },
+                    onNavigateToForecast = { onNavigateToTab(MainTab.TIMELINE) },
                     onOpenSettings = onOpenSettings,
                     onNavigateToWidgets = onNavigateToWidgets
                 )
                 MainTab.TIMELINE -> TimelineScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = { onNavigateToTab(MainTab.TODAY) }
+                    scrollToTopSignal = scrollToTopSignal
                 )
                 MainTab.PLAN -> PlannerScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = { onNavigateToTab(MainTab.TODAY) }
+                    scrollToTopSignal = scrollToTopSignal
                 )
                 MainTab.PLACES -> PlacesScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = { onNavigateToTab(MainTab.TODAY) }
+                    scrollToTopSignal = scrollToTopSignal,
+                    onCitySelectedNavigateHome = { onNavigateToTab(MainTab.TODAY) }
                 )
                 MainTab.YOU -> YouScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = { onNavigateToTab(MainTab.TODAY) },
+                    scrollToTopSignal = scrollToTopSignal,
                     onNavigateToWidgets = onNavigateToWidgets,
                     onOpenSettings = onOpenSettings,
                     onNavigateToTrustCenter = onNavigateToTrustCenter
@@ -106,34 +137,41 @@ fun NavigationHost(
     }
 }
 
-/**
- * MainScreen component using Scaffold and NavigationBar to implement the five-tab structure:
- * Today, Timeline, Plan, Places, and You with a simple state variable [currentTab] driving the [NavigationHost].
- */
 @Composable
 fun MainScreen(
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
     modifier: Modifier = Modifier,
     initialTab: MainTab = MainTab.TODAY,
-    onTabSelected: (MainTab) -> Unit = {}
+    onTabSelected: (MainTab) -> Unit = {},
+    onSkyIntensityChanged: (SkyIntensity) -> Unit = {}
 ) {
-    // Simple state variable to switch between the five tabs
-    var currentTab by remember { mutableStateOf(initialTab) }
-    var isSettingsOpen by remember { mutableStateOf(false) }
-    var isWidgetsHubOpen by remember { mutableStateOf(false) }
-    var isTrustCenterOpen by remember { mutableStateOf(false) }
+    var currentTab by rememberSaveable { mutableStateOf(initialTab) }
+    var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var isWidgetsHubOpen by rememberSaveable { mutableStateOf(false) }
+    var isTrustCenterOpen by rememberSaveable { mutableStateOf(false) }
+    var scrollToTopSignal by remember { mutableIntStateOf(0) }
 
-    // Handle system back navigation:
-    // If in sub-screens (WidgetsHub, TrustCenter) close it, or return to TODAY tab from any other tab
+    val tokens = WeatherFlowThemeTokens.colors
+
+    LaunchedEffect(currentTab, isWidgetsHubOpen, isTrustCenterOpen, isSettingsOpen) {
+        val targetIntensity = when {
+            isWidgetsHubOpen || isTrustCenterOpen || isSettingsOpen -> SkyIntensity.CALM
+            currentTab == MainTab.TODAY || currentTab == MainTab.TIMELINE -> SkyIntensity.IMMERSIVE
+            currentTab == MainTab.PLAN || currentTab == MainTab.PLACES -> SkyIntensity.SUBDUED
+            else -> SkyIntensity.CALM
+        }
+        onSkyIntensityChanged(targetIntensity)
+    }
+
     BackHandler(enabled = isWidgetsHubOpen || isTrustCenterOpen || currentTab != MainTab.TODAY) {
-        if (isWidgetsHubOpen) {
-            isWidgetsHubOpen = false
-        } else if (isTrustCenterOpen) {
-            isTrustCenterOpen = false
-        } else {
-            currentTab = MainTab.TODAY
-            onTabSelected(MainTab.TODAY)
+        when {
+            isWidgetsHubOpen -> isWidgetsHubOpen = false
+            isTrustCenterOpen -> isTrustCenterOpen = false
+            else -> {
+                currentTab = MainTab.TODAY
+                onTabSelected(MainTab.TODAY)
+            }
         }
     }
 
@@ -145,8 +183,8 @@ fun MainScreen(
         bottomBar = {
             if (!isWidgetsHubOpen && !isTrustCenterOpen) {
                 NavigationBar(
-                    containerColor = Color(0xFF0B1325).copy(alpha = 0.95f),
-                    tonalElevation = 6.dp,
+                    containerColor = tokens.navBarSurface,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .testTag("bottom_navigation_bar")
@@ -157,30 +195,37 @@ fun MainScreen(
                         NavigationBarItem(
                             selected = isSelected,
                             onClick = {
-                                currentTab = tab
-                                onTabSelected(tab)
+                                if (currentTab == tab) {
+                                    scrollToTopSignal++
+                                } else {
+                                    currentTab = tab
+                                    onTabSelected(tab)
+                                }
                             },
                             icon = {
                                 Icon(
                                     imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                     contentDescription = tab.title,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             },
                             label = {
                                 Text(
                                     text = tab.title,
-                                    style = MaterialTheme.typography.labelSmall
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF0F172A),
-                                indicatorColor = Color(0xFF38BDF8),
-                                selectedTextColor = Color(0xFF38BDF8),
-                                unselectedIconColor = Color(0xFF94A3B8),
-                                unselectedTextColor = Color(0xFF94A3B8)
+                                selectedIconColor = tokens.navSelectedContent,
+                                indicatorColor = tokens.navSelectedIndicator,
+                                selectedTextColor = tokens.navSelectedContent,
+                                unselectedIconColor = tokens.navUnselectedContent,
+                                unselectedTextColor = tokens.navUnselectedContent
                             ),
                             modifier = Modifier
+                                .semantics { selected = isSelected }
                                 .testTag("nav_item_${tab.name.lowercase()}")
                                 .testTag("nav_tab_${tab.name.lowercase()}")
                         )
@@ -189,40 +234,45 @@ fun MainScreen(
             }
         }
     ) { innerPadding ->
-        if (isWidgetsHubOpen) {
-            WidgetsHubScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                onBack = { isWidgetsHubOpen = false },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            )
-        } else if (isTrustCenterOpen) {
-            TrustCenterScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                onBack = { isTrustCenterOpen = false },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            )
-        } else {
-            NavigationHost(
-                currentTab = currentTab,
-                uiState = uiState,
-                viewModel = viewModel,
-                onNavigateToTab = { tab ->
-                    currentTab = tab
-                    onTabSelected(tab)
-                },
-                onOpenSettings = { isSettingsOpen = true },
-                onNavigateToWidgets = { isWidgetsHubOpen = true },
-                onNavigateToTrustCenter = { isTrustCenterOpen = true },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            )
+        when {
+            isWidgetsHubOpen -> {
+                WidgetsHubScreen(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onBack = { isWidgetsHubOpen = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
+            isTrustCenterOpen -> {
+                TrustCenterScreen(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onBack = { isTrustCenterOpen = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
+            else -> {
+                NavigationHost(
+                    currentTab = currentTab,
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    scrollToTopSignal = scrollToTopSignal,
+                    onNavigateToTab = { tab ->
+                        currentTab = tab
+                        onTabSelected(tab)
+                    },
+                    onOpenSettings = { isSettingsOpen = true },
+                    onNavigateToWidgets = { isWidgetsHubOpen = true },
+                    onNavigateToTrustCenter = { isTrustCenterOpen = true },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
         }
 
         if (isSettingsOpen) {

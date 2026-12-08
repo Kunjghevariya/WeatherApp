@@ -40,9 +40,29 @@ class NotificationManager(
 
     private val androidNotificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as AndroidSystemNotificationManager
+    private val alertPrefs = context.getSharedPreferences("weatherflow_notified_alerts", Context.MODE_PRIVATE)
 
     // Set of unique alert IDs that have already triggered a notification to avoid duplicates
-    private val notifiedAlertKeys = Collections.synchronizedSet(mutableSetOf<String>())
+    private val notifiedAlertKeys = Collections.synchronizedSet(
+        (alertPrefs.getStringSet("keys", emptySet()) ?: emptySet()).toMutableSet()
+    )
+
+    private fun markAlertNotified(key: String): Boolean {
+        val added = notifiedAlertKeys.add(key)
+        if (added) {
+            alertPrefs.edit().putStringSet("keys", notifiedAlertKeys.toSet()).apply()
+        }
+        return added
+    }
+
+    fun isWithinQuietHours(currentHour: Int, quietEnabled: Boolean, startHour: Int, endHour: Int): Boolean {
+        if (!quietEnabled) return false
+        return if (startHour <= endHour) {
+            currentHour in startHour until endHour
+        } else {
+            currentHour >= startHour || currentHour < endHour
+        }
+    }
 
     // Observable flow of triggered notifications for in-app reaction and automated testing
     private val _triggeredAlerts = MutableStateFlow<List<ForecastMetadata>>(emptyList())
@@ -124,7 +144,7 @@ class NotificationManager(
                             val alertKey = metadata.alertId?.ifEmpty { null }
                                 ?: "${metadata.locationKey}_${metadata.alertHeadline}_${metadata.lastUpdated}"
 
-                            if (notifiedAlertKeys.add(alertKey)) {
+                            if (markAlertNotified(alertKey)) {
                                 Log.i(TAG, "New severe alert detected for ${metadata.cityName}: ${metadata.alertHeadline}")
                                 triggerNotification(metadata)
                             }
@@ -142,7 +162,7 @@ class NotificationManager(
             for (item in list) {
                 if (isSevereAlert(item)) {
                     val key = item.alertId?.ifEmpty { null } ?: "${item.locationKey}_${item.alertHeadline}"
-                    if (notifiedAlertKeys.add(key)) {
+                    if (markAlertNotified(key)) {
                         emit(item)
                     }
                 }
@@ -253,6 +273,7 @@ class NotificationManager(
      */
     fun clearNotifiedAlerts() {
         notifiedAlertKeys.clear()
+        alertPrefs.edit().remove("keys").apply()
         _triggeredAlerts.value = emptyList()
     }
 

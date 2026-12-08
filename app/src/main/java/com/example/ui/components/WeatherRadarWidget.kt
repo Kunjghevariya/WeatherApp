@@ -1,495 +1,422 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Umbrella
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.domain.CurrentWeather
+import com.example.domain.HourlyPoint
 import com.example.domain.RainWindow
-import kotlinx.coroutines.delay
-import kotlin.math.*
+import com.example.ui.theme.RainBlue
+import com.example.ui.theme.WeatherFlowThemeTokens
+import java.util.Locale
+import kotlin.math.ceil
 
-enum class RadarLayer {
-    PRECIPITATION,
-    CLOUDS,
-    WIND_VECTORS
+enum class WeatherModelLayer(val label: String) {
+    RAIN("Rain"),
+    CLOUDS("Clouds"),
+    WIND("Wind")
 }
 
 /**
- * WeatherRadarWidget provides an atmospheric scope visualization and radar roadmap.
- * Explicitly distinguishes numerical weather prediction model fields from observed ground Doppler telemetry,
- * ensuring full meteorological honesty without fabricating synthetic sensor blobs.
+ * Weather outlook card presenting interactive, properly scaled charts for
+ * Rain, Clouds, and Wind using local point forecast data.
  */
 @Composable
 fun WeatherRadarWidget(
     current: CurrentWeather,
     rainWindow: RainWindow,
     cityName: String,
+    hourly: List<HourlyPoint> = emptyList(),
+    precipUnit: String = "mm",
+    windUnit: String = "kmh",
+    onExploreForecast: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedLayer by remember { mutableStateOf(RadarLayer.PRECIPITATION) }
-    var timeOffsetIndex by remember { mutableIntStateOf(3) } // 0: -45m, 1: -30m, 2: -15m, 3: NOW, 4: +30m, 5: +60m, 6: +90m
-    var isPlaying by remember { mutableStateOf(false) }
-    var zoomLevel by remember { mutableFloatStateOf(1.0f) }
-    var showRoadmapDialog by remember { mutableStateOf(false) }
+    val tokens = WeatherFlowThemeTokens.colors
+    var selectedLayer by remember { mutableStateOf(WeatherModelLayer.RAIN) }
+    var selectedIndex by remember(hourly.size) { mutableIntStateOf(0) }
+    var showForecastNote by remember { mutableStateOf(false) }
 
-    val timeLabels = listOf("-45m", "-30m", "-15m", "LIVE", "+30m", "+60m", "+90m")
+    val next12 = remember(hourly) { hourly.take(12) }
+    val clampedIdx = selectedIndex.coerceIn(0, (next12.size - 1).coerceAtLeast(0))
+    val selectedPoint = next12.getOrNull(clampedIdx)
 
-    // Playback loop (only runs when active)
-    LaunchedEffect(isPlaying) {
-        while (isPlaying) {
-            delay(1400)
-            timeOffsetIndex = (timeOffsetIndex + 1) % timeLabels.size
-        }
-    }
+    AtmosphericCard(modifier = modifier.testTag("weather_radar_widget")) {
+        CardSectionHeader(
+            title = "Weather outlook",
+            icon = Icons.Default.Public,
+            subtitle = cityName
+        )
 
-    // Sweep angle animation
-    val infiniteTransition = rememberInfiniteTransition(label = "RadarSweep")
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(5000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "SweepAngle"
-    )
-
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1324).copy(alpha = 0.85f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.25f), RoundedCornerShape(24.dp))
-            .testTag("weather_radar_widget")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        // Segmented Layer Selector (Rain, Clouds, Wind)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header: Title, Telemetry indicator, and Info button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            WeatherModelLayer.values().forEach { layer ->
+                val isSelected = selectedLayer == layer
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
+                    border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { selectedLayer = layer }
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .background(if (isPlaying) Color(0xFF10B981) else Color(0xFF94A3B8), CircleShape)
-                    )
-                    Text(
-                        text = "ATMOSPHERIC SCOPE & RADAR",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF38BDF8),
-                            letterSpacing = 1.2.sp
-                        )
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { showRoadmapDialog = true },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = "Radar Data Source Info",
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color.White.copy(alpha = 0.1f),
-                        modifier = Modifier
-                            .clickable { zoomLevel = (zoomLevel + 0.2f).let { if (it > 1.4f) 0.8f else it } }
-                            .testTag("radar_zoom_toggle")
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
                     ) {
                         Text(
-                            text = "${(zoomLevel * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { isPlaying = !isPlaying },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(Color.White.copy(alpha = 0.1f), CircleShape)
-                            .testTag("radar_play_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause Radar" else "Play Radar",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            // Radar Scope Canvas
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(230.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF030B17))
-                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(18.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("radar_scope_canvas")
-                ) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val maxRadius = (min(size.width, size.height) / 2f - 16f) * zoomLevel
-
-                    // 4 Range Rings (25km, 50km, 75km, 100km range)
-                    val ringSteps = 4
-                    for (i in 1..ringSteps) {
-                        val r = maxRadius * (i.toFloat() / ringSteps)
-                        drawCircle(
-                            color = Color(0xFF1E3A8A).copy(alpha = 0.35f),
-                            radius = r,
-                            center = center,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                    }
-
-                    // Crosshair grid lines
-                    drawLine(
-                        color = Color(0xFF1E3A8A).copy(alpha = 0.45f),
-                        start = Offset(center.x - maxRadius, center.y),
-                        end = Offset(center.x + maxRadius, center.y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    drawLine(
-                        color = Color(0xFF1E3A8A).copy(alpha = 0.45f),
-                        start = Offset(center.x, center.y - maxRadius),
-                        end = Offset(center.x, center.y + maxRadius),
-                        strokeWidth = 1.dp.toPx()
-                    )
-
-                    // Draw rotating sweep line
-                    val sweepRad = Math.toRadians(sweepAngle.toDouble())
-                    val sweepEnd = Offset(
-                        (center.x + maxRadius * cos(sweepRad)).toFloat(),
-                        (center.y + maxRadius * sin(sweepRad)).toFloat()
-                    )
-                    drawLine(
-                        color = Color(0xFF38BDF8).copy(alpha = 0.5f),
-                        start = center,
-                        end = sweepEnd,
-                        strokeWidth = 1.5.dp.toPx()
-                    )
-
-                    // Wind Vector arrow from center
-                    val windRad = Math.toRadians(current.windDirectionDeg - 90.0)
-                    val arrowLen = (current.windSpeedKmh * 1.8 * zoomLevel.toDouble()).coerceIn(20.0, maxRadius.toDouble() * 0.75)
-                    val arrowEnd = Offset(
-                        (center.x + (arrowLen * cos(windRad)).toFloat()),
-                        (center.y + (arrowLen * sin(windRad)).toFloat())
-                    )
-                    drawLine(
-                        color = Color(0xFF0284C7),
-                        start = center,
-                        end = arrowEnd,
-                        strokeWidth = 2.5.dp.toPx()
-                    )
-
-                    // Draw city center marker
-                    drawCircle(
-                        color = Color(0xFF38BDF8),
-                        radius = 4.dp.toPx(),
-                        center = center
-                    )
-                }
-
-                // Scope Overlay Banner
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = cityName.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
-                    )
-                    Text(
-                        text = when (selectedLayer) {
-                            RadarLayer.PRECIPITATION -> if (rainWindow.hasRain) "Forecast Rain: ${rainWindow.peakProbability}% peak" else "NWP Field: Dry (0 mm/h)"
-                            RadarLayer.CLOUDS -> "Cloud Cover: ${current.cloudCoverPercent}%"
-                            RadarLayer.WIND_VECTORS -> "Wind: ${current.windSpeedKmh.toInt()} km/h (${current.windCardinal})"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color(0xFF38BDF8),
-                            fontSize = 10.sp
-                        )
-                    )
-                }
-
-                // Station Telemetry Status Banner
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.75f),
-                    border = BorderStroke(0.5.dp, Color(0xFF64748B)),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 24.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "GROUND DOPPLER TELEMETRY",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFFF59E0B),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp
-                            )
-                        )
-                        Text(
-                            text = "Regional station feed requires commercial radar integration. Displaying NWP model wind & precipitation vector.",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 10.sp,
-                                lineHeight = 13.sp
+                            text = layer.label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         )
                     }
                 }
-
-                // Timestamp pill at top right
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = null,
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = timeLabels[timeOffsetIndex],
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
-                }
-
-                // Range rings legend at bottom of canvas
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("25 km", color = Color(0xFF94A3B8), fontSize = 9.sp)
-                    Text("50 km", color = Color(0xFF94A3B8), fontSize = 9.sp)
-                    Text("75 km", color = Color(0xFF94A3B8), fontSize = 9.sp)
-                    Text("100 km Max Range", color = Color(0xFF38BDF8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            // Layer Selector Chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RadarLayerChip(
-                    label = "Precipitation",
-                    icon = Icons.Default.WaterDrop,
-                    isSelected = selectedLayer == RadarLayer.PRECIPITATION,
-                    onClick = { selectedLayer = RadarLayer.PRECIPITATION },
-                    modifier = Modifier.weight(1f).testTag("radar_layer_precip")
-                )
-                RadarLayerChip(
-                    label = "Clouds",
-                    icon = Icons.Default.Cloud,
-                    isSelected = selectedLayer == RadarLayer.CLOUDS,
-                    onClick = { selectedLayer = RadarLayer.CLOUDS },
-                    modifier = Modifier.weight(1f).testTag("radar_layer_clouds")
-                )
-                RadarLayerChip(
-                    label = "Wind Vector",
-                    icon = Icons.Default.Air,
-                    isSelected = selectedLayer == RadarLayer.WIND_VECTORS,
-                    onClick = { selectedLayer = RadarLayer.WIND_VECTORS },
-                    modifier = Modifier.weight(1f).testTag("radar_layer_wind")
-                )
-            }
-
-            // Time Travel Slider across past & future
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    timeLabels.forEachIndexed { index, label ->
-                        val isSelected = index == timeOffsetIndex
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (isSelected) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 10.sp
-                            ),
-                            modifier = Modifier
-                                .clickable { timeOffsetIndex = index }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .testTag("radar_time_chip_$index")
-                        )
-                    }
-                }
-
-                Slider(
-                    value = timeOffsetIndex.toFloat(),
-                    onValueChange = { timeOffsetIndex = it.roundToInt() },
-                    valueRange = 0f..6f,
-                    steps = 5,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF38BDF8),
-                        activeTrackColor = Color(0xFF0284C7),
-                        inactiveTrackColor = Color(0xFF1E293B)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_time_slider")
-                )
             }
         }
-    }
 
-    if (showRoadmapDialog) {
-        AlertDialog(
-            onDismissRequest = { showRoadmapDialog = false },
-            title = {
-                Text("Radar & Satellite Telemetry Roadmap", fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Why is ground Doppler radar telemetry not streaming directly?",
-                        style = MaterialTheme.typography.titleSmall.copy(color = Color(0xFF38BDF8))
-                    )
-                    Text(
-                        text = "Live ground Doppler radar relies on terrestrial station networks (e.g. US NEXRAD, UK Met Office, DWD). Free weather APIs like MET Norway provide numerical weather prediction (NWP) model outputs rather than raw radar sweeps.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = "To maintain meteorological integrity, WeatherFlow refuses to fake Doppler echoes with arbitrary canvas blobs.",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-                    )
-                    Text(
-                        text = "A production radar tile provider integration (RainViewer / NOAA Open Data) is slated for an upcoming release following commercial licensing verification.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF94A3B8))
-                    )
+        if (next12.isEmpty()) {
+            Text(
+                text = "Hourly outlook is currently unavailable.",
+                style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
+            )
+        } else {
+            when (selectedLayer) {
+                WeatherModelLayer.RAIN -> {
+                    val isInches = precipUnit == "in"
+                    val unitLabel = if (isInches) "in" else "mm"
+                    val rainValues = remember(next12, isInches) {
+                        next12.map { pt ->
+                            val raw = if (isInches) pt.precipAmountMm * 0.03937 else pt.precipAmountMm
+                            raw.toFloat()
+                        }
+                    }
+                    val totalRain = rainValues.sum()
+
+                    if (totalRain <= 0.005f) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = tokens.cardSubtleSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Umbrella,
+                                        contentDescription = null,
+                                        tint = tokens.accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "No rain expected",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                color = tokens.textPrimary,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        )
+                                        Text(
+                                            text = "Dry weather over the next ${next12.size} hours",
+                                            style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
+                                        )
+                                    }
+                                }
+                                if (onExploreForecast != null) {
+                                    Text(
+                                        text = "24h chart",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = tokens.accent,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onExploreForecast)
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val rawMax = rainValues.maxOrNull() ?: 1f
+                        val yMax = if (isInches) {
+                            (ceil((rawMax * 4f).toDouble()) / 4.0).toFloat().coerceAtLeast(0.5f)
+                        } else {
+                            ceil((rawMax * 1.15f).toDouble()).toFloat().coerceAtLeast(2f)
+                        }
+                        val yTicks = listOf(0f, yMax / 2f, yMax)
+
+                        val barItems = remember(next12, rainValues) {
+                            next12.mapIndexed { idx, pt ->
+                                ChartBarItem(
+                                    label = pt.hourLabel.take(2),
+                                    value = rainValues[idx],
+                                    color = RainBlue
+                                )
+                            }
+                        }
+
+                        AtmosphericBarChart(
+                            items = barItems,
+                            yMax = yMax,
+                            yTicks = yTicks,
+                            unitSuffix = if (isInches) "\"" else "",
+                            selectedIndex = clampedIdx,
+                            onSelectIndex = { selectedIndex = it },
+                            chartDescription = "Hourly rainfall chart in $unitLabel"
+                        )
+
+                        if (selectedPoint != null) {
+                            val amtText = if (isInches) {
+                                String.format(Locale.US, "%.2f in", selectedPoint.precipAmountMm * 0.03937)
+                            } else {
+                                String.format(Locale.US, "%.1f mm", selectedPoint.precipAmountMm)
+                            }
+                            OutlookInspectionStrip(
+                                timeLabel = selectedPoint.hourLabel,
+                                primaryText = "Rainfall: $amtText",
+                                secondaryText = "Chance of rain: ${selectedPoint.precipProbability}%",
+                                canStepPrev = clampedIdx > 0,
+                                canStepNext = clampedIdx < next12.lastIndex,
+                                onStepPrev = { selectedIndex = (clampedIdx - 1).coerceAtLeast(0) },
+                                onStepNext = { selectedIndex = (clampedIdx + 1).coerceAtMost(next12.lastIndex) }
+                            )
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRoadmapDialog = false }) {
-                    Text("Understood")
+
+                WeatherModelLayer.CLOUDS -> {
+                    val cloudItems = remember(next12, current.cloudCoverPercent) {
+                        next12.map { pt ->
+                            val pct = (pt.cloudCoverPercent ?: current.cloudCoverPercent).coerceIn(0, 100)
+                            ChartBarItem(
+                                label = pt.hourLabel.take(2),
+                                value = pct.toFloat(),
+                                color = tokens.accent
+                            )
+                        }
+                    }
+                    AtmosphericBarChart(
+                        items = cloudItems,
+                        yMax = 100f,
+                        yTicks = listOf(0f, 25f, 50f, 75f, 100f),
+                        unitSuffix = "%",
+                        selectedIndex = clampedIdx,
+                        onSelectIndex = { selectedIndex = it },
+                        chartDescription = "Hourly cloud cover percentage chart"
+                    )
+
+                    if (selectedPoint != null) {
+                        val pct = (selectedPoint.cloudCoverPercent ?: current.cloudCoverPercent).coerceIn(0, 100)
+                        val skyLabel = when {
+                            pct < 15 -> "Clear skies"
+                            pct < 35 -> "Mostly clear"
+                            pct < 65 -> "Partly cloudy"
+                            pct < 85 -> "Cloudy"
+                            else -> "Overcast"
+                        }
+                        OutlookInspectionStrip(
+                            timeLabel = selectedPoint.hourLabel,
+                            primaryText = "$skyLabel ($pct%)",
+                            secondaryText = "Cloud cover",
+                            canStepPrev = clampedIdx > 0,
+                            canStepNext = clampedIdx < next12.lastIndex,
+                            onStepPrev = { selectedIndex = (clampedIdx - 1).coerceAtLeast(0) },
+                            onStepNext = { selectedIndex = (clampedIdx + 1).coerceAtMost(next12.lastIndex) }
+                        )
+                    }
+                }
+
+                WeatherModelLayer.WIND -> {
+                    val windUnitLabel = when (windUnit) {
+                        "mph" -> "mph"
+                        "ms" -> "m/s"
+                        else -> "km/h"
+                    }
+                    fun convertWind(kmh: Double): Float {
+                        return when (windUnit) {
+                            "mph" -> (kmh * 0.621371).toFloat()
+                            "ms" -> (kmh / 3.6).toFloat()
+                            else -> kmh.toFloat()
+                        }
+                    }
+
+                    val linePoints = remember(next12, windUnit) {
+                        next12.map { pt ->
+                            val speed = convertWind(pt.windSpeedKmh)
+                            val gust = convertWind(pt.windSpeedKmh * 1.4)
+                            ChartLinePoint(
+                                label = pt.hourLabel.take(2),
+                                value = speed,
+                                secondaryValue = gust
+                            )
+                        }
+                    }
+
+                    val maxVal = linePoints.maxOfOrNull { maxOf(it.value, it.secondaryValue ?: 0f) } ?: 20f
+                    val yMax = (ceil((maxVal * 1.15f / 10f).toDouble()) * 10.0).toFloat().coerceAtLeast(20f)
+                    val yTicks = listOf(0f, yMax / 2f, yMax)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ChartLegendItem(color = tokens.accent, label = "Wind ($windUnitLabel)")
+                        ChartLegendItem(color = tokens.textTertiary, label = "Est. gusts")
+                    }
+
+                    AtmosphericLineChart(
+                        points = linePoints,
+                        yMin = 0f,
+                        yMax = yMax,
+                        yTicks = yTicks,
+                        unitSuffix = "",
+                        lineColor = tokens.accent,
+                        secondaryLineColor = tokens.textTertiary,
+                        selectedIndex = clampedIdx,
+                        onSelectIndex = { selectedIndex = it },
+                        chartDescription = "Hourly wind speed and gust chart in $windUnitLabel"
+                    )
+
+                    if (selectedPoint != null) {
+                        val spd = convertWind(selectedPoint.windSpeedKmh).toInt()
+                        val gst = convertWind(selectedPoint.windSpeedKmh * 1.4).toInt()
+                        OutlookInspectionStrip(
+                            timeLabel = selectedPoint.hourLabel,
+                            primaryText = "$spd $windUnitLabel (${selectedPoint.windCardinal})",
+                            secondaryText = "Est. gusts $gst $windUnitLabel",
+                            canStepPrev = clampedIdx > 0,
+                            canStepNext = clampedIdx < next12.lastIndex,
+                            onStepPrev = { selectedIndex = (clampedIdx - 1).coerceAtLeast(0) },
+                            onStepNext = { selectedIndex = (clampedIdx + 1).coerceAtMost(next12.lastIndex) }
+                        )
+                    }
                 }
             }
-        )
+        }
+
+        ExpandableDetailSection(
+            title = "About this forecast",
+            expanded = showForecastNote,
+            onToggle = { showForecastNote = !showForecastNote }
+        ) {
+            Text(
+                text = "These charts show local hourly forecast values for $cityName from MET Norway. Live ground radar map tiles are not connected in this version.",
+                style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
+            )
+        }
     }
 }
 
 @Composable
-private fun RadarLayerChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun OutlookInspectionStrip(
+    timeLabel: String,
+    primaryText: String,
+    secondaryText: String,
+    canStepPrev: Boolean,
+    canStepNext: Boolean,
+    onStepPrev: () -> Unit,
+    onStepNext: () -> Unit
 ) {
+    val tokens = WeatherFlowThemeTokens.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFF0284C7).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.06f),
-        border = if (isSelected) ButtonDefaults.outlinedButtonBorder(true) else null,
-        modifier = modifier.clickable { onClick() }
+        color = tokens.cardSubtleSurface,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) Color(0xFF38BDF8) else Color(0xFF94A3B8),
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = if (isSelected) Color.White else Color(0xFF94A3B8),
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 11.sp
+            IconButton(
+                onClick = onStepPrev,
+                enabled = canStepPrev,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Previous hour",
+                    tint = if (canStepPrev) tokens.textPrimary else tokens.textTertiary.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp)
                 )
-            )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "$timeLabel • $primaryText",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = tokens.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+                Text(
+                    text = secondaryText,
+                    style = MaterialTheme.typography.labelSmall.copy(color = tokens.textSecondary)
+                )
+            }
+
+            IconButton(
+                onClick = onStepNext,
+                enabled = canStepNext,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next hour",
+                    tint = if (canStepNext) tokens.textPrimary else tokens.textTertiary.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
