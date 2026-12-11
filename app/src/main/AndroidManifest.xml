@@ -63,6 +63,9 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/weather_widget_quick_info" />
         </receiver>
+        <receiver
+            android:name=".notification.ActivityReminderReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

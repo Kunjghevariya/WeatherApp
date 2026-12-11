@@ -381,16 +381,25 @@ class WeatherRepository(
         val windDeg = details?.windFromDirection ?: 0.0
         val humidity = (details?.relativeHumidity ?: 50.0).roundToInt()
         val pressure = details?.airPressureAtSeaLevel
+        val cloudCover = details?.cloudAreaFraction?.roundToInt()
+        val uv = details?.uvIndex
 
         val symbol = next1?.summary?.symbolCode
             ?: next6?.summary?.symbolCode
             ?: "clearsky_day"
 
-        val precipProb = (next1?.details?.probabilityOfPrecipitation ?: 0.0).roundToInt()
-        val precipMm = next1?.details?.precipitationAmount ?: 0.0
+        val precipProb = (next1?.details?.probabilityOfPrecipitation
+            ?: next6?.details?.probabilityOfPrecipitation
+            ?: 0.0).roundToInt()
+        val precipMm = next1?.details?.precipitationAmount
+            ?: next6?.details?.precipitationAmount
+            ?: 0.0
 
+        val epochMs = parseIsoUtcMillis(item.time) ?: 0L
         val (hourLabel, isDay) = formatHourLabel(item.time, timezoneId, symbol)
         val conditionType = mapSymbolToCondition(symbol)
+        val e = (humidity / 100.0) * 6.105 * Math.exp((17.27 * temp) / (237.7 + temp))
+        val feelsLike = temp + 0.33 * e - 0.70 * (windSpeed / 3.6) - 4.00
 
         return HourlyPoint(
             timeIso = item.time,
@@ -405,8 +414,23 @@ class WeatherRepository(
             windCardinal = degreesToCardinal(windDeg),
             humidityPercent = humidity,
             isDaylight = isDay,
-            pressureHpa = pressure
+            pressureHpa = pressure,
+            epochMs = epochMs,
+            cloudCoverPercent = cloudCover,
+            uvIndex = uv,
+            feelsLikeC = feelsLike
         )
+    }
+
+    private fun parseIsoUtcMillis(isoTime: String): Long? {
+        return try {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            parser.parse(isoTime)?.time
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun parseCurrentWeather(
@@ -551,10 +575,24 @@ class WeatherRepository(
             }
             val totalRainMm = rainMms.sum()
 
-            val middayItem = items.getOrNull(items.size / 2)
-            val symbol = middayItem?.data?.next1Hours?.summary?.symbolCode
+            // Prefer a daytime hour (10:00-16:00 local) for representative daily condition;
+            // normalize any _night/_polartwilight suffix to _day so a full day never shows a night moon icon.
+            val middayItem = items.firstOrNull { item ->
+                val d = try { dateParser.parse(item.time) } catch (_: Exception) { null }
+                if (d != null) {
+                    val cal = Calendar.getInstance(tz).apply { time = d }
+                    cal.get(Calendar.HOUR_OF_DAY) in 10..16
+                } else false
+            } ?: items.getOrNull(items.size / 2)
+
+            val rawSymbol = middayItem?.data?.next1Hours?.summary?.symbolCode
                 ?: middayItem?.data?.next6Hours?.summary?.symbolCode
+                ?: middayItem?.data?.next12Hours?.summary?.symbolCode
                 ?: "clearsky_day"
+
+            val symbol = rawSymbol
+                .replace("_night", "_day")
+                .replace("_polartwilight", "_day")
 
             val condType = mapSymbolToCondition(symbol)
             val condLabel = mapConditionToDisplayLabel(condType, symbol)

@@ -37,14 +37,15 @@ object WeatherAnalyticsCalculator {
         val no2 = obs.nitrogenDioxide
         val co = obs.carbonMonoxide
 
-        // Determine primary pollutant based on elevated thresholds
-        val primary = when {
-            pm25 != null && pm25 >= 35.0 -> "Fine Particles (PM2.5)"
-            o3 != null && o3 >= 70.0 -> "Ozone (O₃)"
-            pm10 != null && pm10 >= 50.0 -> "Coarse Dust (PM10)"
-            no2 != null && no2 >= 40.0 -> "Nitrogen Dioxide (NO₂)"
-            else -> if (pm25 != null) "Fine Particles (PM2.5)" else "Ozone (O₃)"
-        }
+        // Determine primary pollutant by comparing normalized US EPA 24h/8h moderate-to-USG thresholds
+        val pollutantScores = listOfNotNull(
+            pm25?.let { "Fine Particles (PM2.5)" to (it / 35.4) },
+            pm10?.let { "Coarse Dust (PM10)" to (it / 154.0) },
+            o3?.let { "Ozone (O₃)" to (it / 137.0) },
+            no2?.let { "Nitrogen Dioxide (NO₂)" to (it / 100.0) },
+            co?.let { "Carbon Monoxide (CO)" to (it / 10000.0) }
+        )
+        val primary = pollutantScores.maxByOrNull { it.second }?.first ?: "Fine Particles (PM2.5)"
 
         val (category, colorHex, advisory, sensitiveAdvisory) = when {
             aqi <= 50 -> Quadruple(
@@ -125,89 +126,56 @@ object WeatherAnalyticsCalculator {
     fun calculateAstronomy(
         latitude: Double,
         longitude: Double,
-        timezoneId: String
+        timezoneId: String,
+        targetTimeMillis: Long = System.currentTimeMillis()
     ): AstronomyData {
-        val tz = try { TimeZone.getTimeZone(timezoneId) } catch (_: Exception) { TimeZone.getDefault() }
-        val calendar = Calendar.getInstance(tz)
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-        val currentHourOfDay = calendar.get(Calendar.HOUR_OF_DAY) + (calendar.get(Calendar.MINUTE) / 60.0)
+        val solar = SolarCalculator.calculate(
+            latitude = latitude,
+            longitude = longitude,
+            timezoneId = timezoneId,
+            targetTimeMillis = targetTimeMillis
+        )
+        val dayLengthHours = solar.dayLengthMinutes / 60
+        val dayLengthMinutes = solar.dayLengthMinutes % 60
 
-        // Solar Declination (degrees)
-        val bRad = Math.toRadians((360.0 / 365.0) * (dayOfYear - 81))
-        val declinationRad = Math.toRadians(23.45 * sin(bRad))
-
-        // Equation of Time (minutes)
-        val eotMinutes = 9.87 * sin(2 * bRad) - 7.53 * cos(bRad) - 1.5 * sin(bRad)
-
-        // Solar Noon in local time hours
-        val timeZoneOffsetHours = tz.getOffset(calendar.timeInMillis) / 3600000.0
-        val solarNoonHour = 12.0 - (longitude / 15.0) + timeZoneOffsetHours - (eotMinutes / 60.0)
-
-        // Sunrise & Sunset Hour Angle calculation
-        val latRad = Math.toRadians(latitude)
-        val cosHourAngle = -tan(latRad) * tan(declinationRad)
-        val clampedCos = cosHourAngle.coerceIn(-1.0, 1.0)
-        val hourAngleDeg = Math.toDegrees(acos(clampedCos))
-        val halfDayHours = hourAngleDeg / 15.0
-
-        val sunriseHour = (solarNoonHour - halfDayHours).let { if (it < 0) it + 24 else if (it >= 24) it - 24 else it }
-        val sunsetHour = (solarNoonHour + halfDayHours).let { if (it < 0) it + 24 else if (it >= 24) it - 24 else it }
-
-        val dayLengthTotalMinutes = (halfDayHours * 2.0 * 60.0).roundToInt().coerceIn(60, 24 * 60)
-        val dayLengthHours = dayLengthTotalMinutes / 60
-        val dayLengthMinutes = dayLengthTotalMinutes % 60
-
-        // Golden Hour (starts 40 min before sunset or ends 40 min after sunrise)
-        val goldenMorningEnd = (sunriseHour + 0.7).coerceIn(0.0, 23.9)
-        val goldenEveStart = (sunsetHour - 0.7).coerceIn(0.0, 23.9)
-        val blueEveEnd = (sunsetHour + 0.35).coerceIn(0.0, 23.9)
-
-        val isSunUp = currentHourOfDay in sunriseHour..sunsetHour
-        val sunProgressFraction = if (isSunUp && halfDayHours > 0) {
-            ((currentHourOfDay - sunriseHour) / (sunsetHour - sunriseHour)).toFloat().coerceIn(0.05f, 0.95f)
-        } else if (currentHourOfDay < sunriseHour) {
-            0.0f
-        } else {
-            1.0f
+        val sunriseText = when {
+            solar.isPolarDay -> "24h Sun"
+            solar.isPolarNight -> "Polar Night"
+            else -> SolarCalculator.formatHourFraction(solar.sunriseHour)
+        }
+        val sunsetText = when {
+            solar.isPolarDay -> "24h Sun"
+            solar.isPolarNight -> "Polar Night"
+            else -> SolarCalculator.formatHourFraction(solar.sunsetHour)
         }
 
-        // Moon phase calculation using Synodic Month (29.530588853 days)
-        // Reference known New Moon: Jan 11, 2024
-        val refNewMoonMillis = 1704975420000L // 2024-01-11 11:57 UTC
-        val diffDays = (calendar.timeInMillis - refNewMoonMillis) / (1000.0 * 60 * 60 * 24)
-        val cyclePosition = (diffDays % 29.530588853).let { if (it < 0) it + 29.530588853 else it }
-        val phaseFraction = cyclePosition / 29.530588853
+        val goldenMorning = if (solar.sunriseHour != null) {
+            "${SolarCalculator.formatHourFraction(solar.sunriseHour)} – ${SolarCalculator.formatHourFraction(solar.sunriseHour + 0.7)}"
+        } else "Unavailable"
 
-        val (moonName, moonEmoji) = when {
-            phaseFraction < 0.03 || phaseFraction >= 0.97 -> Pair("New Moon", "🌑")
-            phaseFraction < 0.22 -> Pair("Waxing Crescent", "🌒")
-            phaseFraction < 0.28 -> Pair("First Quarter", "🌓")
-            phaseFraction < 0.47 -> Pair("Waxing Gibbous", "🌔")
-            phaseFraction < 0.53 -> Pair("Full Moon", "🌕")
-            phaseFraction < 0.72 -> Pair("Waning Gibbous", "🌖")
-            phaseFraction < 0.78 -> Pair("Last Quarter", "🌗")
-            else -> Pair("Waning Crescent", "🌘")
-        }
+        val goldenEvening = if (solar.sunsetHour != null) {
+            "${SolarCalculator.formatHourFraction(solar.sunsetHour - 0.7)} – ${SolarCalculator.formatHourFraction(solar.sunsetHour)}"
+        } else "Unavailable"
 
-        // Illumination: 0% at New Moon (0.0), 100% at Full Moon (0.5)
-        val illumination = ((1 - cos(phaseFraction * 2 * Math.PI)) / 2.0 * 100).roundToInt().coerceIn(0, 100)
-        val daysToFull = ((0.5 - phaseFraction).let { if (it < 0) it + 1.0 else it } * 29.53).roundToInt()
+        val blueEvening = if (solar.sunsetHour != null) {
+            "${SolarCalculator.formatHourFraction(solar.sunsetHour)} – ${SolarCalculator.formatHourFraction(solar.sunsetHour + 0.35)}"
+        } else "Unavailable"
 
         return AstronomyData(
-            sunriseTime = formatHourFraction(sunriseHour),
-            sunsetTime = formatHourFraction(sunsetHour),
-            solarNoonTime = formatHourFraction(solarNoonHour),
-            goldenHourMorning = "${formatHourFraction(sunriseHour)} – ${formatHourFraction(goldenMorningEnd)}",
-            goldenHourEvening = "${formatHourFraction(goldenEveStart)} – ${formatHourFraction(sunsetHour)}",
-            blueHourEvening = "${formatHourFraction(sunsetHour)} – ${formatHourFraction(blueEveEnd)}",
+            sunriseTime = sunriseText,
+            sunsetTime = sunsetText,
+            solarNoonTime = SolarCalculator.formatHourFraction(solar.solarNoonHour),
+            goldenHourMorning = goldenMorning,
+            goldenHourEvening = goldenEvening,
+            blueHourEvening = blueEvening,
             dayLengthHours = dayLengthHours,
             dayLengthMinutes = dayLengthMinutes,
-            sunProgressFraction = sunProgressFraction,
-            isSunUp = isSunUp,
-            moonPhaseName = moonName,
-            moonPhaseEmoji = moonEmoji,
-            moonIlluminationPercent = illumination,
-            nextFullMoonDays = daysToFull
+            sunProgressFraction = solar.sunProgressFraction,
+            isSunUp = solar.isDaylight,
+            moonPhaseName = solar.moonPhaseName,
+            moonPhaseEmoji = solar.moonPhaseEmoji,
+            moonIlluminationPercent = solar.moonIlluminationPercent,
+            nextFullMoonDays = solar.daysToFullMoon
         )
     }
 
@@ -253,10 +221,10 @@ object WeatherAnalyticsCalculator {
                 "Sandals, boat shoes, or breathable mesh sneakers"
             )
             else -> Quadruple(
-                "Ultra-Light Summer Wear",
-                "Moisture-wicking, loose-fitting, light-colored clothing",
-                "Breezy shorts or linen trousers",
-                "Open sandals or light athletic footwear"
+                "Light summer clothing",
+                "Light, breathable clothing",
+                "Shorts or light trousers",
+                "Sandals or lightweight shoes"
             )
         }
 

@@ -1,25 +1,31 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.domain.CurrentWeather
+import com.example.ui.theme.WeatherFlowThemeTokens
+import java.util.Locale
 
 @Composable
 fun MetricCardsGrid(
@@ -38,6 +44,12 @@ fun MetricCardsGrid(
         "${((current.dewPointC * 9 / 5) + 32).toInt()}°F"
     } else {
         "${current.dewPointC.toInt()}°C"
+    }
+
+    val displayFeelsLike = if (tempUnit == "F") {
+        "${((current.feelsLikeC * 9 / 5) + 32).toInt()}°F"
+    } else {
+        "${current.feelsLikeC.toInt()}°C"
     }
 
     val uvRiskLabel = when {
@@ -59,7 +71,7 @@ fun MetricCardsGrid(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MetricTile(
-                title = "WIND",
+                title = "Wind",
                 value = "$displayWind ${current.windCardinal}",
                 subtitle = "Direction ${current.windDirectionDeg.toInt()}°",
                 icon = Icons.Default.Navigation,
@@ -67,7 +79,7 @@ fun MetricCardsGrid(
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
-                title = "HUMIDITY",
+                title = "Humidity",
                 value = "${current.humidityPercent}%",
                 subtitle = "Dew point $displayDew",
                 icon = Icons.Default.WaterDrop,
@@ -80,16 +92,16 @@ fun MetricCardsGrid(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MetricTile(
-                title = "UV INDEX",
-                value = String.format(java.util.Locale.US, "%.1f", current.uvIndex),
-                subtitle = "$uvRiskLabel exposure risk",
+                title = "UV Index",
+                value = String.format(Locale.US, "%.1f", current.uvIndex),
+                subtitle = "$uvRiskLabel exposure",
                 icon = Icons.Default.WbSunny,
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
-                title = "PRESSURE",
+                title = "Pressure",
                 value = "${current.airPressureHpa.toInt()} hPa",
-                subtitle = "Sea-level barometric",
+                subtitle = "Sea-level baseline",
                 icon = Icons.Default.Speed,
                 modifier = Modifier.weight(1f)
             )
@@ -100,16 +112,16 @@ fun MetricCardsGrid(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             MetricTile(
-                title = "CLOUD COVER",
+                title = "Cloud Cover",
                 value = "${current.cloudCoverPercent}%",
-                subtitle = if (current.cloudCoverPercent > 70) "Overcast sky" else "Clear sky breaks",
+                subtitle = if (current.cloudCoverPercent > 70) "Mostly overcast" else "Scattered breaks",
                 icon = Icons.Default.Cloud,
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
-                title = "ATMOSPHERE",
-                value = current.conditionLabel,
-                subtitle = "Instant surface observation",
+                title = "Feels Like",
+                value = displayFeelsLike,
+                subtitle = current.conditionLabel,
                 icon = Icons.Default.Thermostat,
                 modifier = Modifier.weight(1f)
             )
@@ -126,55 +138,39 @@ private fun MetricTile(
     iconRotation: Float = 0f,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    val tokens = WeatherFlowThemeTokens.colors
+    AtmosphericCard(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF132238).copy(alpha = 0.82f),
-        tonalElevation = 2.dp
+        cornerRadius = WeatherFlowThemeTokens.spacing.tileRadius
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = Color(0xFF94A3B8),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
-                    )
-                )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .rotate(iconRotation)
-                )
-            }
-
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 17.sp
-                )
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(color = tokens.textTertiary)
             )
-
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 11.sp
-                )
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = tokens.accent,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(iconRotation)
             )
         }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = tokens.textPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall.copy(color = tokens.textSecondary)
+        )
     }
 }

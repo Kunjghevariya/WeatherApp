@@ -1,26 +1,44 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.domain.DataFreshness
 import com.example.domain.FreshnessStatus
+import com.example.ui.theme.DangerRed
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.WeatherFlowThemeTokens
 
 @Composable
 fun FreshnessBanner(
@@ -30,11 +48,12 @@ fun FreshnessBanner(
     onTrustCenterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = WeatherFlowThemeTokens.colors
     val statusColor = when (freshness.status) {
-        FreshnessStatus.LIVE -> Color(0xFF10B981)      // Emerald Green
-        FreshnessStatus.CACHED -> Color(0xFFF59E0B)    // Amber
-        FreshnessStatus.REFRESHING -> Color(0xFF38BDF8)// Cyan
-        FreshnessStatus.STALE -> Color(0xFFEF4444)     // Soft Red
+        FreshnessStatus.LIVE -> SuccessGreen
+        FreshnessStatus.CACHED -> WarningAmber
+        FreshnessStatus.REFRESHING -> tokens.accent
+        FreshnessStatus.STALE -> DangerRed
     }
 
     val rotationAnim = rememberInfiniteTransition(label = "RefreshSpin")
@@ -49,21 +68,21 @@ fun FreshnessBanner(
             label = "SpinAngle"
         )
     } else {
-        androidx.compose.runtime.rememberUpdatedState(0f)
+        rememberUpdatedState(0f)
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onTrustCenterClick() }
             .testTag("freshness_banner"),
         shape = RoundedCornerShape(14.dp),
-        color = Color.Black.copy(alpha = 0.28f),
-        tonalElevation = 2.dp
+        color = tokens.cardSurface,
+        tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -72,60 +91,37 @@ fun FreshnessBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                // Status indicator dot
                 Box(
                     modifier = Modifier
                         .size(8.dp)
                         .background(statusColor, CircleShape)
                 )
-
                 Column {
                     Text(
-                        text = if (isRefreshing) "Refreshing forecast..." else freshness.latencyOrAgeText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
+                        text = if (isRefreshing) "Refreshing weather..." else freshness.latencyOrAgeText,
+                        style = MaterialTheme.typography.labelMedium.copy(color = tokens.textPrimary)
                     )
                     Text(
                         text = "${freshness.providerName} • ${freshness.licenseNotice}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.sp
-                        )
+                        style = MaterialTheme.typography.labelSmall.copy(color = tokens.textSecondary)
                     )
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            IconButton(
+                onClick = onRefreshClick,
+                modifier = Modifier
+                    .size(34.dp)
+                    .testTag("refresh_weather_button")
             ) {
-                IconButton(
-                    onClick = onTrustCenterClick,
-                    modifier = Modifier.size(36.dp).testTag("trust_info_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Forecast Trust & Source Details",
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onRefreshClick,
-                    modifier = Modifier.size(36.dp).testTag("refresh_weather_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh live weather",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(angle)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh weather",
+                    tint = tokens.accent,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(angle)
+                )
             }
         }
     }

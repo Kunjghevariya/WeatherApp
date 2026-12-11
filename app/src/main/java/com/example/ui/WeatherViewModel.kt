@@ -7,6 +7,8 @@ import android.location.Geocoder
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.ExtendedPreferencesStore
+import com.example.data.local.ExtendedUserPrefs
 import com.example.data.local.SavedCityEntity
 import com.example.data.local.UserPreferencesEntity
 import com.example.data.local.WeatherDatabase
@@ -18,6 +20,7 @@ import com.example.notification.NotificationManager
 import com.example.widget.WeatherAppWidgetProvider
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,25 +57,42 @@ data class WeatherUiState(
     val errorMessage: String? = null,
     val userSettings: UserSettings = UserSettings(),
     val selectedTimeTravelHourIndex: Int? = null, // null means current live time
+    val selectedForecastTimeIso: String? = null,  // Authoritative ISO timestamp for Explore Forecast
     val selectedActivity: ActivityType = ActivityType.WALKING,
     val activeAlerts: List<SevereAlert> = emptyList(),
     val widgetSettings: WidgetCustomization = WidgetCustomization(),
     val isSimulatedDemoAlertActive: Boolean = false,
     val isOnboarding: Boolean = true,
-    val isCustomizingHome: Boolean = false
-)
+    val isCustomizingHome: Boolean = false,
+    val extendedPrefs: ExtendedUserPrefs = ExtendedUserPrefs()
+) {
+    val activeForecastPoint: HourlyPoint?
+        get() {
+            val hourly = weatherData?.hourly ?: return null
+            if (selectedForecastTimeIso != null) {
+                return hourly.firstOrNull { it.timeIso == selectedForecastTimeIso }
+                    ?: selectedTimeTravelHourIndex?.let { hourly.getOrNull(it) }
+            }
+            return selectedTimeTravelHourIndex?.let { hourly.getOrNull(it) }
+        }
+
+    val isPreviewingForecast: Boolean
+        get() = activeForecastPoint != null && (selectedForecastTimeIso != null || (selectedTimeTravelHourIndex != null && selectedTimeTravelHourIndex > 0))
+}
 
 class WeatherViewModel(application: Application) : AndroidViewModel(application) {
     private val database = WeatherDatabase.getInstance(application)
     private val weatherDao = database.weatherDao()
     private val forecastDao = database.forecastDao()
     private val repository = WeatherRepository(weatherDao, forecastDao)
+    private val extendedPrefsStore = ExtendedPreferencesStore(application)
 
     // NotificationManager that monitors the ForecastMetadata table for severe alerts
     val notificationManager = NotificationManager(application, forecastDao)
 
-    private val _uiState = MutableStateFlow(WeatherUiState())
+    private val _uiState = MutableStateFlow(WeatherUiState(extendedPrefs = extendedPrefsStore.load()))
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
+    private var activeFetchJob: Job? = null
 
     init {
         // Start reactive monitoring of ForecastMetadata for severe alerts
@@ -257,14 +277,21 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun loadWeatherForCity(city: CityItem, forceRefresh: Boolean = false) {
         if (city.id == "unselected" || city.latitude == 0.0 && city.longitude == 0.0) return
 
-        viewModelScope.launch {
+        val isSameCity = _uiState.value.currentCity.id == city.id
+        if (isSameCity && !forceRefresh && activeFetchJob?.isActive == true) {
+            return
+        }
+        activeFetchJob?.cancel()
+
+        activeFetchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     currentCity = city,
-                    isLoading = it.weatherData == null,
-                    isRefreshing = it.weatherData != null,
+                    isLoading = !isSameCity || it.weatherData == null,
+                    isRefreshing = isSameCity && it.weatherData != null,
                     errorMessage = null,
-                    selectedTimeTravelHourIndex = null
+                    selectedTimeTravelHourIndex = if (isSameCity) it.selectedTimeTravelHourIndex else null,
+                    selectedForecastTimeIso = if (isSameCity) it.selectedForecastTimeIso else null
                 )
             }
 
@@ -290,23 +317,35 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         result.alerts
                     }
+                    // Re-resolve authoritative Time Travel timestamp against refreshed hourly data
+                    val preservedIso = if (isSameCity) current.selectedForecastTimeIso else null
+                    val resolvedIdx = if (preservedIso != null) {
+                        val idx = result.hourly.indexOfFirst { it.timeIso == preservedIso }
+                        if (idx >= 0) idx else null
+                    } else null
+                    val resolvedIso = if (resolvedIdx != null) preservedIso else null
+
                     current.copy(
                         weatherData = result,
                         isOffline = isOffline,
                         offlineAgeLabel = ageText,
                         activeAlerts = finalAlerts,
                         isLoading = false,
-                        isRefreshing = false
+                        isRefreshing = false,
+                        selectedTimeTravelHourIndex = resolvedIdx,
+                        selectedForecastTimeIso = resolvedIso
                     )
                 }
 
-                // Update home screen widget
+                // Update home screen widget with LIVE weather only (never Time Travel preview)
                 WeatherAppWidgetProvider.updateAllWidgets(
                     context = getApplication(),
                     weather = result,
                     cityName = city.name,
                     tempUnit = _uiState.value.userSettings.tempUnit
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update { current ->
                     val cached = current.weatherData
@@ -317,7 +356,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                         isRefreshing = false,
                         isOffline = true,
                         offlineAgeLabel = ageText,
-                        errorMessage = "Could not update weather: ${e.localizedMessage ?: "Unknown error"}"
+                        errorMessage = "Unable to refresh forecast right now. Showing last saved snapshot if available."
                     )
                 }
             }
@@ -352,7 +391,43 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setTimeTravelHour(index: Int?) {
-        _uiState.update { it.copy(selectedTimeTravelHourIndex = index) }
+        val hourly = _uiState.value.weatherData?.hourly.orEmpty()
+        if (index == null || index <= 0) {
+            _uiState.update {
+                it.copy(
+                    selectedTimeTravelHourIndex = null,
+                    selectedForecastTimeIso = null
+                )
+            }
+            return
+        }
+        val clamped = index.coerceIn(0, (hourly.size - 1).coerceAtLeast(0))
+        val iso = hourly.getOrNull(clamped)?.timeIso
+        _uiState.update {
+            it.copy(
+                selectedTimeTravelHourIndex = clamped,
+                selectedForecastTimeIso = iso
+            )
+        }
+    }
+
+    fun setTimeTravelForecast(timeIso: String?) {
+        if (timeIso == null) {
+            setTimeTravelHour(null)
+            return
+        }
+        val hourly = _uiState.value.weatherData?.hourly.orEmpty()
+        val idx = hourly.indexOfFirst { it.timeIso == timeIso }
+        if (idx <= 0) {
+            setTimeTravelHour(null)
+        } else {
+            _uiState.update {
+                it.copy(
+                    selectedTimeTravelHourIndex = idx,
+                    selectedForecastTimeIso = timeIso
+                )
+            }
+        }
     }
 
     fun selectActivity(activity: ActivityType) {
@@ -387,6 +462,11 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
         }
+    }
+
+    fun updateExtendedPrefs(updated: ExtendedUserPrefs) {
+        extendedPrefsStore.save(updated)
+        _uiState.update { it.copy(extendedPrefs = updated) }
     }
 
     fun toggleTemperatureUnit() {

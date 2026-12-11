@@ -1,37 +1,70 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.domain.WeatherConditionType
+import com.example.domain.WeatherIconService
 import com.example.ui.WeatherUiState
 import com.example.ui.WeatherViewModel
-import com.example.ui.components.getConditionEmoji
+import com.example.ui.components.AtmosphericCard
+import com.example.ui.components.CardSectionHeader
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.WeatherFlowThemeTokens
+import com.example.widget.WeatherAppWidgetProvider
+import com.example.widget.WidgetManager
 
 enum class WidgetTheme(val displayName: String, val gradient: List<Color>, val borderColor: Color) {
-    FROSTED("Frosted Glass", listOf(Color(0xFF1E293B).copy(alpha = 0.85f), Color(0xFF0F172A).copy(alpha = 0.9f)), Color(0xFF38BDF8).copy(alpha = 0.3f)),
-    OLED("Obsidian OLED", listOf(Color(0xFF000000), Color(0xFF050505)), Color(0xFF334155)),
-    AURORA("Cosmic Aurora", listOf(Color(0xFF1E1B4B).copy(alpha = 0.9f), Color(0xFF0F172A).copy(alpha = 0.9f)), Color(0xFFA855F7).copy(alpha = 0.4f)),
-    CYBER("Cyber Neon", listOf(Color(0xFF082F49).copy(alpha = 0.9f), Color(0xFF0C1929).copy(alpha = 0.95f)), Color(0xFF06B6D4).copy(alpha = 0.45f))
+    FROSTED("Frosted", listOf(Color(0xFF1E293B), Color(0xFF0F172A)), Color(0xFF38BDF8).copy(alpha = 0.35f)),
+    OLED("OLED", listOf(Color(0xFF000000), Color(0xFF07090F)), Color(0xFF334155)),
+    AURORA("Aurora", listOf(Color(0xFF1E1B4B), Color(0xFF0F172A)), Color(0xFFA855F7).copy(alpha = 0.45f)),
+    CYBER("Cyber", listOf(Color(0xFF082F49), Color(0xFF0C1929)), Color(0xFF06B6D4).copy(alpha = 0.45f))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,45 +75,51 @@ fun WidgetsHubScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val weatherData = uiState.weatherData
-    val userSettings = uiState.userSettings
-    val current = weatherData?.current
+    val context = LocalContext.current
+    val tokens = WeatherFlowThemeTokens.colors
+    val spacing = WeatherFlowThemeTokens.spacing
+    // Always use LIVE weather for widget previews (never Time Travel preview values)
+    val current = uiState.weatherData?.current
+    val tempUnit = uiState.userSettings.tempUnit
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("weather_widget_cache", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences("weather_widget_cache", Context.MODE_PRIVATE) }
     val initialTheme = when (prefs.getString("widget_theme", "frosted")) {
         "oled", "obsidian" -> WidgetTheme.OLED
         "aurora", "cosmic" -> WidgetTheme.AURORA
         "cyber" -> WidgetTheme.CYBER
         else -> WidgetTheme.FROSTED
     }
-    val initialOpacity = prefs.getFloat("widget_opacity", 0.85f)
-    val initialForm = prefs.getInt("widget_form_factor", 1)
+    val initialForm = prefs.getInt("widget_form_factor", 2).coerceIn(0, 2)
 
-    var selectedWidgetIndex by remember { mutableIntStateOf(initialForm) } // 0: 1x1, 1: 4x1, 2: 2x2, 3: 4x2, 4: 3x3 Radar
+    var selectedWidgetIndex by remember { mutableIntStateOf(initialForm) } // 0: 1x1, 1: 4x1, 2: 4x2
     var selectedTheme by remember { mutableStateOf(initialTheme) }
-    var widgetOpacity by remember { mutableFloatStateOf(initialOpacity) }
-    var showAddedConfirmation by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
 
     val displayTemp = current?.let {
-        if (userSettings.tempUnit == "F") "${((it.temperatureC * 9 / 5) + 32).toInt()}°"
-        else "${it.temperatureC.toInt()}°"
-    } ?: "21°"
+        if (tempUnit == "F") "${((it.temperatureC * 9 / 5) + 32).toInt()}°" else "${it.temperatureC.toInt()}°"
+    } ?: "--°"
 
-    val displayFeelsLike = current?.let {
-        if (userSettings.tempUnit == "F") "${((it.feelsLikeC * 9 / 5) + 32).toInt()}°"
-        else "${it.feelsLikeC.toInt()}°"
-    } ?: "20°"
+    val displayHigh = current?.let {
+        if (tempUnit == "F") "${((it.maxTempTodayC * 9 / 5) + 32).toInt()}°" else "${it.maxTempTodayC.toInt()}°"
+    } ?: "--°"
+
+    val displayLow = current?.let {
+        if (tempUnit == "F") "${((it.minTempTodayC * 9 / 5) + 32).toInt()}°" else "${it.minTempTodayC.toInt()}°"
+    } ?: "--°"
+
+    val condLabel = current?.conditionLabel ?: "WeatherFlow"
+    val symbolCode = current?.symbolCode ?: "clearsky_day"
+    val rainChance = uiState.weatherData?.hourly?.firstOrNull()?.precipProbability ?: 0
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Android Widgets Studio",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                        text = "Home Screen Widgets",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            color = tokens.heroTextPrimary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
                 },
@@ -92,7 +131,7 @@ fun WidgetsHubScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White
+                            tint = tokens.heroTextPrimary
                         )
                     }
                 },
@@ -107,403 +146,223 @@ fun WidgetsHubScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("widgets_hub_scroll"),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg)
         ) {
-            // Intro Card
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF0F172A).copy(alpha = 0.85f),
-                    border = ButtonDefaults.outlinedButtonBorder(true),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Widgets,
-                                contentDescription = null,
-                                tint = Color(0xFF38BDF8),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "HOME SCREEN WIDGET SUITE",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF38BDF8),
-                                    letterSpacing = 1.1.sp
-                                )
-                            )
-                        }
-                        Text(
-                            text = "Preview and customize high-fidelity Android widgets with live MET Norway atmospheric telemetry, transparent glass styles, and dynamic layouts.",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFFE2E8F0),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Widget Size Selector Tabs
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "SELECT WIDGET FORM FACTOR",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color(0xFF94A3B8),
-                            fontWeight = FontWeight.Bold
-                        )
+            item(key = "widget_selector") {
+                AtmosphericCard {
+                    CardSectionHeader(
+                        title = "Supported widget layouts",
+                        icon = Icons.Default.Widgets,
+                        subtitle = "Widgets always display live weather for your active city"
                     )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val sizes = listOf("1x1 Capsule", "4x1 Pill", "2x2 Radial", "4x2 Matrix", "3x3 Radar")
+                        val sizes = listOf("1x1 Quick", "4x1 Pill", "4x2 Detailed")
                         sizes.forEachIndexed { index, label ->
                             val isSelected = selectedWidgetIndex == index
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) Color(0xFF0284C7) else Color.White.copy(alpha = 0.08f),
+                                color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
+                                border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         selectedWidgetIndex = index
-                                        com.example.widget.WidgetManager.saveCustomization(
+                                        WidgetManager.saveCustomization(
                                             context,
                                             selectedTheme.name.lowercase(),
-                                            widgetOpacity,
+                                            0.85f,
                                             index
                                         )
                                     }
                                     .testTag("widget_size_tab_$index")
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (isSelected) Color.White else Color(0xFF94A3B8),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 10.sp
-                                    ),
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
-                                    maxLines = 1
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Live Interactive Preview Box
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "LIVE HOMESCREEN PREVIEW",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFF38BDF8),
-                                fontWeight = FontWeight.Bold
-                            )
+            // Realistic Preview
+            item(key = "widget_preview") {
+                AtmosphericCard {
+                    Text(
+                        text = "Preview",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = tokens.textPrimary,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = "${(widgetOpacity * 100).toInt()}% Opacity",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFF94A3B8),
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
+                    )
 
-                    // Simulated Android Home Screen Wall & Widget Frame
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF042F2E), Color(0xFF0F172A), Color(0xFF1E1B4B))
-                                )
-                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF0E213D), Color(0xFF091124))))
                             .padding(20.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val backgroundBrush = Brush.linearGradient(
-                            selectedTheme.gradient.map { it.copy(alpha = widgetOpacity) }
-                        )
-
+                        val bgBrush = Brush.linearGradient(selectedTheme.gradient)
                         when (selectedWidgetIndex) {
                             0 -> {
-                                // 1x1 Lock Screen Capsule
-                                Surface(
-                                    shape = RoundedCornerShape(28.dp),
-                                    color = Color.Transparent,
-                                    border = ButtonDefaults.outlinedButtonBorder(true),
+                                // 1x1 Quick Capsule
+                                Box(
                                     modifier = Modifier
-                                        .size(110.dp)
-                                        .background(backgroundBrush, RoundedCornerShape(28.dp))
-                                        .testTag("preview_widget_1x1")
+                                        .size(width = 132.dp, height = 132.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(bgBrush)
+                                        .border(1.dp, selectedTheme.borderColor, RoundedCornerShape(24.dp))
+                                        .padding(14.dp)
                                 ) {
                                     Column(
-                                        modifier = Modifier.fillMaxSize().padding(10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(text = getConditionEmoji(current?.conditionType ?: WeatherConditionType.CLEAR_DAY), fontSize = 28.sp)
-                                        Text(
-                                            text = displayTemp,
-                                            style = MaterialTheme.typography.titleLarge.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                        )
                                         Text(
                                             text = uiState.currentCity.name,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 10.sp
-                                            ),
+                                            style = MaterialTheme.typography.labelMedium.copy(color = Color.White),
                                             maxLines = 1
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = displayTemp,
+                                                style = MaterialTheme.typography.headlineMedium.copy(
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                            Icon(
+                                                imageVector = WeatherIconService.getStandardizedIcon(symbolCode),
+                                                contentDescription = null,
+                                                tint = WeatherIconService.getIconTint(symbolCode),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "H:$displayHigh L:$displayLow",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFFCBD5E1))
                                         )
                                     }
                                 }
                             }
-
                             1 -> {
-                                // 4x1 Smart Hourly Pill
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = Color.Transparent,
-                                    border = ButtonDefaults.outlinedButtonBorder(true),
+                                // 4x1 Pill
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(backgroundBrush, RoundedCornerShape(24.dp))
-                                        .testTag("preview_widget_4x1")
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(bgBrush)
+                                        .border(1.dp, selectedTheme.borderColor, RoundedCornerShape(24.dp))
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Column {
+                                            Text(
+                                                text = uiState.currentCity.name,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            )
+                                            Text(
+                                                text = "$condLabel • Rain $rainChance%",
+                                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFFCBD5E1))
+                                            )
+                                        }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(text = getConditionEmoji(current?.conditionType ?: WeatherConditionType.CLEAR_DAY), fontSize = 32.sp)
+                                            Icon(
+                                                imageVector = WeatherIconService.getStandardizedIcon(symbolCode),
+                                                contentDescription = null,
+                                                tint = WeatherIconService.getIconTint(symbolCode),
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            Text(
+                                                text = displayTemp,
+                                                style = MaterialTheme.typography.headlineSmall.copy(
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                // 4x2 Detailed Matrix
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(bgBrush)
+                                        .border(1.dp, selectedTheme.borderColor, RoundedCornerShape(24.dp))
+                                        .padding(18.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.Top
+                                        ) {
                                             Column {
                                                 Text(
                                                     text = uiState.currentCity.name,
-                                                    style = MaterialTheme.typography.titleSmall.copy(
-                                                        color = Color.White,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                )
-                                                Text(
-                                                    text = current?.conditionLabel ?: "Clear",
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        color = Color(0xFF38BDF8),
-                                                        fontSize = 11.sp
-                                                    )
-                                                )
-                                            }
-                                        }
-
-                                        Text(
-                                            text = displayTemp,
-                                            style = MaterialTheme.typography.displaySmall.copy(
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 32.sp
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-
-                            2 -> {
-                                // 2x2 Dual Radial Glance
-                                Surface(
-                                    shape = RoundedCornerShape(26.dp),
-                                    color = Color.Transparent,
-                                    border = ButtonDefaults.outlinedButtonBorder(true),
-                                    modifier = Modifier
-                                        .size(190.dp)
-                                        .background(backgroundBrush, RoundedCornerShape(26.dp))
-                                        .testTag("preview_widget_2x2")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(14.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = uiState.currentCity.name,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    color = Color.White,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            )
-                                            Text(text = getConditionEmoji(current?.conditionType ?: WeatherConditionType.CLEAR_DAY), fontSize = 22.sp)
-                                        }
-
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                            Text(
-                                                text = displayTemp,
-                                                style = MaterialTheme.typography.displaySmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White,
-                                                    fontSize = 42.sp
-                                                )
-                                            )
-                                            Text(
-                                                text = "Feels like $displayFeelsLike",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = Color(0xFF94A3B8),
-                                                    fontSize = 11.sp
-                                                )
-                                            )
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text("💧 ${current?.humidityPercent ?: 65}%", color = Color(0xFF38BDF8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                            Text("💨 ${current?.windSpeedKmh?.toInt() ?: 12} km/h", color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-
-                            3 -> {
-                                // 4x2 Deep Weather Matrix
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = Color.Transparent,
-                                    border = ButtonDefaults.outlinedButtonBorder(true),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(backgroundBrush, RoundedCornerShape(24.dp))
-                                        .testTag("preview_widget_4x2")
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column {
-                                                Text(
-                                                    text = "${uiState.currentCity.name}, ${uiState.currentCity.country}",
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         color = Color.White,
-                                                        fontWeight = FontWeight.Bold
+                                                        fontWeight = FontWeight.SemiBold
                                                     )
                                                 )
                                                 Text(
-                                                    text = current?.conditionLabel ?: "Clear",
-                                                    style = MaterialTheme.typography.bodySmall.copy(
-                                                        color = Color(0xFF38BDF8),
-                                                        fontSize = 12.sp
-                                                    )
+                                                    text = condLabel,
+                                                    style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFCBD5E1))
                                                 )
                                             }
                                             Text(
                                                 text = displayTemp,
                                                 style = MaterialTheme.typography.displaySmall.copy(
-                                                    fontWeight = FontWeight.Bold,
                                                     color = Color.White,
-                                                    fontSize = 38.sp
-                                                )
-                                            )
-                                        }
-
-                                        // Mini Hourly Strip inside 4x2 widget
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            weatherData?.hourly?.take(5)?.forEach { hp ->
-                                                val hTemp = if (userSettings.tempUnit == "F") "${((hp.temperatureC * 9 / 5) + 32).toInt()}°" else "${hp.temperatureC.toInt()}°"
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(hp.hourLabel, color = Color(0xFF94A3B8), fontSize = 10.sp)
-                                                    Text(getConditionEmoji(hp.conditionType), fontSize = 16.sp)
-                                                    Text(hTemp, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            4 -> {
-                                // 3x3 Doppler Radar Widget
-                                Surface(
-                                    shape = RoundedCornerShape(26.dp),
-                                    color = Color.Transparent,
-                                    border = ButtonDefaults.outlinedButtonBorder(true),
-                                    modifier = Modifier
-                                        .size(240.dp)
-                                        .background(backgroundBrush, RoundedCornerShape(26.dp))
-                                        .testTag("preview_widget_3x3_radar")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(14.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "RADAR: ${uiState.currentCity.name.uppercase()}",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = Color(0xFF38BDF8),
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             )
-                                            Text("LIVE", color = Color(0xFF10B981), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         }
-
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(130.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(Color(0xFF030B17)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text("⚡ Doppler Storm Sweep Active", color = Color(0xFF38BDF8), fontSize = 11.sp)
-                                        }
-
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text(displayTemp, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text("Rain chance: ${weatherData?.rainWindow?.peakProbability ?: 0}%", color = Color(0xFF38BDF8), fontSize = 11.sp)
+                                            Text(
+                                                text = "H: $displayHigh  L: $displayLow",
+                                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFFCBD5E1))
+                                            )
+                                            Text(
+                                                text = "Rain: $rainChance% • Wind: ${current?.windSpeedKmh?.toInt() ?: 0} km/h",
+                                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF7DD3FC))
+                                            )
                                         }
                                     }
                                 }
@@ -513,14 +372,14 @@ fun WidgetsHubScreen(
                 }
             }
 
-            // Theme Options
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Theme Picker
+            item(key = "widget_theme") {
+                AtmosphericCard {
                     Text(
-                        text = "WIDGET COLOR THEME",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color(0xFF94A3B8),
-                            fontWeight = FontWeight.Bold
+                        text = "Widget style",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = tokens.textPrimary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
                     Row(
@@ -531,184 +390,81 @@ fun WidgetsHubScreen(
                             val isSelected = selectedTheme == theme
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) Color(0xFF0284C7) else Color.White.copy(alpha = 0.08f),
+                                color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
+                                border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         selectedTheme = theme
-                                        com.example.widget.WidgetManager.saveCustomization(
+                                        WidgetManager.saveCustomization(
                                             context,
                                             theme.name.lowercase(),
-                                            widgetOpacity,
+                                            0.85f,
                                             selectedWidgetIndex
                                         )
-                                        showAddedConfirmation = true
                                     }
-                                    .testTag("widget_theme_${theme.name.lowercase()}")
                             ) {
-                                Text(
-                                    text = theme.displayName,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (isSelected) Color.White else Color(0xFF94A3B8),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 11.sp
-                                    ),
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
-                                    maxLines = 1
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = theme.displayName,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Background Opacity Slider
-            item {
-                Surface(
+            // Add to Home Screen Action
+            item(key = "widget_pin_action") {
+                Button(
+                    onClick = {
+                        WidgetManager.saveCustomization(
+                            context,
+                            selectedTheme.name.lowercase(),
+                            0.85f,
+                            selectedWidgetIndex
+                        )
+                        val pinned = WeatherAppWidgetProvider.requestPinWidget(context, selectedWidgetIndex)
+                        statusBanner = if (pinned) {
+                            "Widget pin request sent to your launcher."
+                        } else {
+                            "Style saved. Add the WeatherFlow widget from your home screen widget picker."
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.accent),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF0F172A).copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Transparency / Glass Opacity",
-                                style = MaterialTheme.typography.labelSmall.copy(color = Color.White, fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                text = "${(widgetOpacity * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall.copy(color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                            )
-                        }
-
-                        Slider(
-                            value = widgetOpacity,
-                            onValueChange = {
-                                widgetOpacity = it
-                                com.example.widget.WidgetManager.saveCustomization(
-                                    context,
-                                    selectedTheme.name.lowercase(),
-                                    it,
-                                    selectedWidgetIndex
-                                )
-                            },
-                            valueRange = 0.2f..1.0f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF38BDF8),
-                                activeTrackColor = Color(0xFF0284C7),
-                                inactiveTrackColor = Color(0xFF1E293B)
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("widget_hub_opacity_slider")
-                        )
-                    }
+                    Icon(Icons.Default.AddToHomeScreen, contentDescription = null, tint = tokens.onAccent)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Add to Home Screen",
+                        color = tokens.onAccent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
                 }
-            }
 
-            // Action Buttons: Add / Pin Widget & Apply to active widgets
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val formName = when (selectedWidgetIndex) {
-                        0 -> "1x1 Quick Capsule"
-                        1 -> "4x1 Horizontal Pill"
-                        else -> "4x2 Detailed Matrix"
-                    }
-
-                    Button(
-                        onClick = {
-                            com.example.widget.WidgetManager.saveCustomization(
-                                context,
-                                selectedTheme.name.lowercase(),
-                                widgetOpacity,
-                                selectedWidgetIndex
-                            )
-                            com.example.widget.WidgetManager.requestPinWidget(context, selectedWidgetIndex)
-                            showAddedConfirmation = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("add_widget_to_homescreen_button")
+                if (statusBanner != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 10.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.AddHome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(Icons.Default.Check, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Add $formName to Home Screen",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            text = statusBanner!!,
+                            style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
                         )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            com.example.widget.WidgetManager.saveCustomization(
-                                context,
-                                selectedTheme.name.lowercase(),
-                                widgetOpacity,
-                                selectedWidgetIndex
-                            )
-                            showAddedConfirmation = true
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("apply_widget_theme_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Palette, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Apply ${selectedTheme.displayName} to Active Widgets",
-                            style = MaterialTheme.typography.labelLarge.copy(color = Color(0xFF38BDF8), fontWeight = FontWeight.SemiBold)
-                        )
-                    }
-                }
-            }
-
-            // Success Confirmation Banner
-            if (showAddedConfirmation) {
-                item {
-                    val formName = when (selectedWidgetIndex) {
-                        0 -> "1x1 Quick Capsule"
-                        1 -> "4x1 Horizontal Pill"
-                        else -> "4x2 Detailed Forecast Matrix"
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF10B981).copy(alpha = 0.2f),
-                        border = ButtonDefaults.outlinedButtonBorder(true),
-                        modifier = Modifier.fillMaxWidth().testTag("widget_added_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF10B981))
-                            Column {
-                                Text(
-                                    text = "Widget Successfully Configured!",
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                                Text(
-                                    text = "$formName with ${selectedTheme.displayName} (${(widgetOpacity * 100).toInt()}% opacity) is saved and applied to your launcher.",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFFE2E8F0),
-                                        fontSize = 11.sp
-                                    )
-                                )
-                            }
-                        }
                     }
                 }
             }
