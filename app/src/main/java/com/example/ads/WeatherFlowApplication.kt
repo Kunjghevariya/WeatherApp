@@ -6,6 +6,7 @@ import com.example.BuildConfig
 class WeatherFlowApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AdDiagnosticStore.markProcessCreated()
         AdDiagnosticStore.initSession(this)
         AdDiagnosticStore.recordStartupEvent(
             "WF_ADS",

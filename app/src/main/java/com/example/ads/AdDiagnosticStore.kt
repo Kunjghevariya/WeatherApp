@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.SystemClock
 import android.webkit.WebView
 import com.example.BuildConfig
 import com.google.android.gms.ads.MobileAds
@@ -50,6 +51,50 @@ object AdDiagnosticStore {
     @Volatile var initException: String? = null
     @Volatile var consentUpdateAttempted: Boolean = false
     @Volatile var consentUpdateSuccessful: Boolean = false
+
+    // First-launch elapsed timings (ms since process creation; null if not yet reached)
+    @Volatile private var processCreatedElapsedMs: Long = SystemClock.elapsedRealtime()
+    @Volatile private var consentUpdateStartOffsetMs: Long? = null
+    @Volatile private var consentEligibleOffsetMs: Long? = null
+    @Volatile private var sdkInitStartOffsetMs: Long? = null
+    @Volatile private var sdkInitCompleteOffsetMs: Long? = null
+    @Volatile private var firstAdRequestOffsetMs: Long? = null
+    @Volatile private var firstAdLoadedOffsetMs: Long? = null
+    @Volatile private var firstAdImpressionOffsetMs: Long? = null
+
+    fun markProcessCreated() {
+        processCreatedElapsedMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun currentOffsetMs(): Long = (SystemClock.elapsedRealtime() - processCreatedElapsedMs).coerceAtLeast(0L)
+
+    fun markConsentUpdateStart() {
+        if (consentUpdateStartOffsetMs == null) consentUpdateStartOffsetMs = currentOffsetMs()
+    }
+
+    fun markConsentEligible() {
+        if (consentEligibleOffsetMs == null) consentEligibleOffsetMs = currentOffsetMs()
+    }
+
+    fun markSdkInitStart() {
+        if (sdkInitStartOffsetMs == null) sdkInitStartOffsetMs = currentOffsetMs()
+    }
+
+    fun markSdkInitComplete() {
+        if (sdkInitCompleteOffsetMs == null) sdkInitCompleteOffsetMs = currentOffsetMs()
+    }
+
+    fun markFirstAdRequest() {
+        if (firstAdRequestOffsetMs == null) firstAdRequestOffsetMs = currentOffsetMs()
+    }
+
+    fun markFirstAdLoaded() {
+        if (firstAdLoadedOffsetMs == null) firstAdLoadedOffsetMs = currentOffsetMs()
+    }
+
+    fun markFirstAdImpression() {
+        if (firstAdImpressionOffsetMs == null) firstAdImpressionOffsetMs = currentOffsetMs()
+    }
 
     data class PlacementTelemetry(
         val requestAttempted: Boolean = false,
@@ -343,6 +388,17 @@ object AdDiagnosticStore {
             placements = placementRows
         )
 
+        val firstLaunchTimings = linkedMapOf(
+            "process_created_ms" to "0ms",
+            "consent_update_start_ms" to (consentUpdateStartOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "consent_eligible_ms" to (consentEligibleOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "sdk_init_start_ms" to (sdkInitStartOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "sdk_init_complete_ms" to (sdkInitCompleteOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "first_ad_request_ms" to (firstAdRequestOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "first_ad_loaded_ms" to (firstAdLoadedOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED"),
+            "first_ad_impression_ms" to (firstAdImpressionOffsetMs?.let { "${it}ms" } ?: "NOT_RECORDED")
+        )
+
         return AdDiagnosticSnapshot(
             applicationId = BuildConfig.APPLICATION_ID,
             versionName = BuildConfig.VERSION_NAME,
@@ -392,6 +448,7 @@ object AdDiagnosticStore {
             fullscreenSafety = mFullSafe,
             placements = placementRows,
             rootCauseSummary = rootCause,
+            firstLaunchTimings = firstLaunchTimings,
             startupEvents = getStartupHistory(),
             recentEvents = getRecentHistory(),
             previousSessionEvents = getPreviousSessionHistory()

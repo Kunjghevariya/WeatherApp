@@ -67,12 +67,14 @@ object AdDiagnostics {
 
     fun logInitStart() {
         AdDiagnosticStore.initAttempted = true
+        AdDiagnosticStore.markSdkInitStart()
         record(TAG_MAIN, "sdk_init_requested", isStartup = true)
     }
 
     fun logInitComplete(durationMs: Long, adaptersSummary: String) {
         AdDiagnosticStore.initCompleted = true
         AdDiagnosticStore.initDurationMs = durationMs
+        AdDiagnosticStore.markSdkInitComplete()
         record(TAG_MAIN, "sdk_init_callback durationMs=$durationMs adapters=[$adaptersSummary]", isStartup = true)
     }
 
@@ -83,12 +85,16 @@ object AdDiagnostics {
 
     fun logConsentUpdateStart(attempt: Int) {
         AdDiagnosticStore.consentUpdateAttempted = true
+        AdDiagnosticStore.markConsentUpdateStart()
         record(TAG_MAIN, "consent_update_requested attempt=$attempt", isStartup = true)
     }
 
     fun logConsentStatus(state: ConsentState, canRequest: Boolean, privacyRequired: Boolean) {
         if (state == ConsentState.ELIGIBLE || state == ConsentState.NOT_ELIGIBLE) {
             AdDiagnosticStore.consentUpdateSuccessful = true
+        }
+        if (canRequest) {
+            AdDiagnosticStore.markConsentEligible()
         }
         record(TAG_MAIN, "consent_callback state=${state.name} canRequestAds=$canRequest privacyOptions=$privacyRequired", isStartup = true)
     }
@@ -110,10 +116,13 @@ object AdDiagnostics {
     fun logCacheMiss(format: AdFormat, key: String) =
         record(TAG_LOAD, "cache_miss format=${format.name} key=$key", dedupeKey = "miss_${format.name}_$key")
 
-    fun logRequestStart(format: AdFormat, key: String, attempt: Int) =
+    fun logRequestStart(format: AdFormat, key: String, attempt: Int) {
+        AdDiagnosticStore.markFirstAdRequest()
         record(TAG_LOAD, "request_start format=${format.name} key=$key attempt=$attempt")
+    }
 
     fun logLoadSuccess(format: AdFormat, key: String, latencyMs: Long, responseInfo: ResponseInfo? = null) {
+        AdDiagnosticStore.markFirstAdLoaded()
         val adapter = responseInfo?.mediationAdapterClassName ?: "default"
         record(TAG_LOAD, "request_ready format=${format.name} key=$key latencyMs=$latencyMs adapter=$adapter")
     }
@@ -165,6 +174,7 @@ object AdDiagnostics {
         record(TAG_WIDGET, "widget_pin_confirmed theme=$theme formFactor=$formFactor")
 
     fun logImpression(context: Context, placementId: String, format: AdFormat) {
+        AdDiagnosticStore.markFirstAdImpression()
         record(TAG_SHOW, "impression placement=$placementId format=${format.name}")
         if (!BuildConfig.FIREBASE_ENABLED) return
         try {

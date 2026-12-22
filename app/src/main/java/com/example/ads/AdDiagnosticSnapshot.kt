@@ -82,6 +82,7 @@ data class AdDiagnosticSnapshot(
     // Inventory & Root Cause
     val placements: List<PlacementDiagnosticRow>,
     val rootCauseSummary: String,
+    val firstLaunchTimings: Map<String, String>,
     val startupEvents: List<String>,
     val recentEvents: List<String>,
     val previousSessionEvents: List<String>
@@ -93,6 +94,9 @@ data class AdDiagnosticSnapshot(
         appendLine()
         appendLine("[ROOT-CAUSE SUMMARY]")
         appendLine("Earliest Confirmed Blocker: $rootCauseSummary")
+        appendLine()
+        appendLine("[FIRST-LAUNCH PERFORMANCE (ms since process start)]")
+        firstLaunchTimings.forEach { (k, v) -> appendLine("$k: $v") }
         appendLine()
         appendLine("[BUILD INFORMATION]")
         appendLine("Application ID: $applicationId")
