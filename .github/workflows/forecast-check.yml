@@ -22,4 +22,4 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36.1 build-tools;36.0.0'
       - name: Compile and check the debug variant
-        run: bash gradlew --no-daemon --continue :app:testDebugUnitTest :app:lintDebug
+        run: bash gradlew --no-daemon --continue :app:testStandardDebugUnitTest :app:lintStandardDebug
