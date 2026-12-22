@@ -50,7 +50,9 @@ fun SettingsDialog(
     onSettingsChanged: (UserSettings) -> Unit,
     onDismiss: () -> Unit,
     onOpenCustomization: () -> Unit = {},
-    onSendTestNotification: (String) -> Unit = {}
+    onSendTestNotification: (String) -> Unit = {},
+    analyticsEnabled: Boolean = false,
+    onAnalyticsChange: (Boolean) -> Unit = {}
 ) {
     val tokens = WeatherFlowThemeTokens.colors
 
@@ -264,6 +266,18 @@ fun SettingsDialog(
                 Text("Send test notification", color = tokens.textPrimary)
             }
 
+            HorizontalDivider(color = tokens.divider)
+
+            SectionTitle("Privacy")
+            SettingsSwitchRow(
+                label = "Usage analytics",
+                checked = analyticsEnabled,
+                onCheckedChange = onAnalyticsChange
+            )
+            Text(
+                text = "Optional. Allow Google Firebase Analytics to measure app usage, including whether forecasts load and how fresh they are. Forecast events exclude your city and coordinates. You can switch this off at any time.",
+                style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
+            )
             HorizontalDivider(color = tokens.divider)
 
             // Accessibility

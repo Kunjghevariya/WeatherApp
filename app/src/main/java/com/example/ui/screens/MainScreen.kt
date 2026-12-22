@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -171,6 +174,14 @@ fun MainScreen(
     }
     if (ads != null) com.example.ads.BonusDialog(ads)
 
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val showingToday = currentTab == MainTab.TODAY && !isSettingsOpen && !isWidgetsHubOpen &&
+        !isTrustCenterOpen && lifecycleState == Lifecycle.State.RESUMED && !uiState.isPreviewingForecast &&
+        !uiState.isLoading && !uiState.isRefreshing && !uiState.isCustomizingHome
+    LaunchedEffect(showingToday, uiState.forecastRevision) {
+        if (showingToday) viewModel.forecastMetrics.visible(uiState)
+    }
+
     LaunchedEffect(currentTab, isWidgetsHubOpen, isTrustCenterOpen, isSettingsOpen) {
         val targetIntensity = when {
             isWidgetsHubOpen || isTrustCenterOpen || isSettingsOpen -> SkyIntensity.CALM
@@ -316,6 +327,8 @@ fun MainScreen(
 
         if (isSettingsOpen) {
             SettingsDialog(
+                analyticsEnabled = viewModel.forecastMetrics.enabled,
+                onAnalyticsChange = { viewModel.forecastMetrics.change(it, uiState.forecastRevision) },
                 settings = uiState.userSettings,
                 onSettingsChanged = { viewModel.updateSettings(it) },
                 onDismiss = { isSettingsOpen = false },

@@ -1,0 +1,25 @@
+name: Forecast checks
+on:
+  pull_request:
+    paths:
+      - 'app/src/**'
+      - '.github/workflows/forecast-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools platforms;android-36.1 build-tools;36.0.0'
+      - name: Compile and check the debug variant
+        run: bash gradlew --no-daemon --continue :app:testDebugUnitTest :app:lintDebug
