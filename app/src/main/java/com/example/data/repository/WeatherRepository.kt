@@ -9,6 +9,8 @@ import com.example.domain.*
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
@@ -292,70 +294,77 @@ class WeatherRepository(
             latencyOrAgeText = if (isOffline) "Cached ($cachedAgeLabel)" else formatFreshnessAge(lastFetched, freshnessStatus)
         )
 
-        // Persist structured metadata and hourly forecast entries in Room
-        try {
-            val severeAlert = alerts.firstOrNull { it.severity == AlertSeverity.WARNING || it.severity == AlertSeverity.WATCH } ?: alerts.firstOrNull()
+        // Fetch AQI concurrently with local Room persistence when online
+        val airQuality = coroutineScope {
+            val aqiDeferred = if (!isOffline) {
+                async { fetchAirQualitySafely(lat, lon) }
+            } else null
 
-            val metadataEntity = ForecastMetadata(
-                locationKey = locationKey,
-                cityName = cityName,
-                latitude = lat,
-                longitude = lon,
-                lastUpdated = lastFetched,
-                providerUpdatedAt = providerUpdated,
-                source = "MET Norway Locationforecast 2.0",
-                licenseNotice = "CC BY 4.0",
-                cacheStatus = if (isOffline) "OFFLINE_CACHED" else freshnessStatus.name,
-                alertType = if (severeAlert != null) "severe" else null,
-                alertHeadline = severeAlert?.headline,
-                alertSeverity = severeAlert?.severity?.name,
-                alertId = severeAlert?.id,
-                alertDescription = severeAlert?.instruction?.ifEmpty { severeAlert.event } ?: severeAlert?.headline
-            )
+            // Persist structured metadata and hourly forecast entries in Room
+            try {
+                val severeAlert = alerts.firstOrNull { it.severity == AlertSeverity.WARNING || it.severity == AlertSeverity.WATCH } ?: alerts.firstOrNull()
 
-            val isoDateParser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
+                val metadataEntity = ForecastMetadata(
+                    locationKey = locationKey,
+                    cityName = cityName,
+                    latitude = lat,
+                    longitude = lon,
+                    lastUpdated = lastFetched,
+                    providerUpdatedAt = providerUpdated,
+                    source = "MET Norway Locationforecast 2.0",
+                    licenseNotice = "CC BY 4.0",
+                    cacheStatus = if (isOffline) "OFFLINE_CACHED" else freshnessStatus.name,
+                    alertType = if (severeAlert != null) "severe" else null,
+                    alertHeadline = severeAlert?.headline,
+                    alertSeverity = severeAlert?.severity?.name,
+                    alertId = severeAlert?.id,
+                    alertDescription = severeAlert?.instruction?.ifEmpty { severeAlert.event } ?: severeAlert?.headline
+                )
 
-            val hourlyEntities = hourlyList.mapIndexed { idx, pt ->
-                val epochMs = try {
-                    isoDateParser.parse(pt.timeIso)?.time ?: (lastFetched + idx * 3600_000L)
-                } catch (cancel: kotlinx.coroutines.CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    lastFetched + idx * 3600_000L
+                val isoDateParser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
                 }
 
-                HourlyForecast(
-                    locationKey = locationKey,
-                    timestamp = epochMs,
-                    timestampIso = pt.timeIso,
-                    hourLabel = pt.hourLabel,
-                    temperature = pt.temperatureC,
-                    feelsLike = pt.temperatureC,
-                    precipitation = pt.precipAmountMm,
-                    precipitationProbability = pt.precipProbability,
-                    wind = pt.windSpeedKmh,
-                    windDirectionDeg = pt.windDirectionDeg,
-                    windCardinal = pt.windCardinal,
-                    conditionType = pt.conditionType.name,
-                    symbolCode = pt.symbolCode,
-                    humidityPercent = pt.humidityPercent,
-                    isDaylight = pt.isDaylight
-                )
+                val hourlyEntities = hourlyList.mapIndexed { idx, pt ->
+                    val epochMs = try {
+                        isoDateParser.parse(pt.timeIso)?.time ?: (lastFetched + idx * 3600_000L)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        lastFetched + idx * 3600_000L
+                    }
+
+                    HourlyForecast(
+                        locationKey = locationKey,
+                        timestamp = epochMs,
+                        timestampIso = pt.timeIso,
+                        hourLabel = pt.hourLabel,
+                        temperature = pt.temperatureC,
+                        feelsLike = pt.temperatureC,
+                        precipitation = pt.precipAmountMm,
+                        precipitationProbability = pt.precipProbability,
+                        wind = pt.windSpeedKmh,
+                        windDirectionDeg = pt.windDirectionDeg,
+                        windCardinal = pt.windCardinal,
+                        conditionType = pt.conditionType.name,
+                        symbolCode = pt.symbolCode,
+                        humidityPercent = pt.humidityPercent,
+                        isDaylight = pt.isDaylight
+                    )
+                }
+
+                forecastDao.saveForecast(metadataEntity, hourlyEntities)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Non-critical local persistence failure
             }
 
-            forecastDao.saveForecast(metadataEntity, hourlyEntities)
-        } catch (cancel: kotlinx.coroutines.CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            // Non-critical local persistence failure
+            aqiDeferred?.await() ?: AirQualityData.unavailable(
+                message = "Air quality observations unavailable while offline.",
+                source = "Open-Meteo Air Quality (CAMS / NOAA)"
+            )
         }
-
-        val airQuality = if (isOffline) AirQualityData.unavailable(
-            message = "Air quality observations unavailable while offline.",
-            source = "Open-Meteo Air Quality (CAMS / NOAA)"
-        ) else fetchAirQualitySafely(lat, lon)
         val astronomy = WeatherAnalyticsCalculator.calculateAstronomy(lat, lon, timezoneId)
         val wardrobe = WeatherAnalyticsCalculator.calculateWardrobe(current, rainWindow, hourlyList, UserSettings())
         val windDynamics = WeatherAnalyticsCalculator.calculateWindDynamics(current, hourlyList)
