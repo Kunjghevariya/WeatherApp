@@ -161,12 +161,12 @@ fun MainScreen(
     val tokens = WeatherFlowThemeTokens.colors
     val ads = com.example.ads.LocalAds.current
     androidx.compose.runtime.SideEffect {
-        val baseSafe = !isSettingsOpen && !isTrustCenterOpen &&
+        val noBlockingOverlay = !isSettingsOpen && !isTrustCenterOpen &&
             !uiState.isCustomizingHome && !uiState.isPreviewingForecast &&
-            !uiState.isLoading && !uiState.isOffline && uiState.weatherData != null &&
             uiState.activeAlerts.isEmpty()
-        ads?.inlineSafe = baseSafe
-        ads?.automaticFullscreenSafe = baseSafe && !isWidgetsHubOpen && currentTab != MainTab.PLACES
+        ads?.inlineSafe = noBlockingOverlay && (uiState.weatherData != null || !uiState.isLoading)
+        ads?.automaticFullscreenSafe = noBlockingOverlay && !isWidgetsHubOpen &&
+            currentTab != MainTab.PLACES && uiState.weatherData != null && !uiState.isOffline
         if (ads != null && !ads.automaticFullscreenSafe && ads.offer) ads.dismissBonusOffer()
     }
     if (ads != null) com.example.ads.BonusDialog(ads)

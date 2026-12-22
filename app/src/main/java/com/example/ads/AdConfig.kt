@@ -8,8 +8,10 @@ package com.example.ads
 object AdConfig {
     const val TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
 
-    // Enable sanitized Logcat diagnostics for the test-ID release APK
+    // Enable sanitized Logcat diagnostics & hidden 7-tap diagnostic export for the test-ID APK.
+    // Set to false in future real-ad production builds.
     const val ENABLE_DIAGNOSTIC_LOGS = true
+    const val ENABLE_DIAGNOSTIC_TOOLS = true
 
     object Units {
         const val APP_OPEN = "ca-app-pub-3940256099942544/9257395921"
@@ -21,7 +23,7 @@ object AdConfig {
         const val NATIVE_VIDEO = "ca-app-pub-3940256099942544/1044960115"
     }
 
-    // Scheduling & Cooldown Policy (v3 tuned)
+    // Scheduling & Cooldown Policy
     const val WARM_RETURN_THRESHOLD_MS = 30_000L
     const val GLOBAL_FULLSCREEN_COOLDOWN_MS = 30_000L
     const val INTERSTITIAL_COOLDOWN_MS = 45_000L
@@ -29,7 +31,11 @@ object AdConfig {
     const val NAVIGATION_DEBOUNCE_MS = 350L
     const val REWARD_DURATION_MS = 1_800_000L // 30 minutes
 
-    // Inventory & Retry Policy
+    // Consent, SDK Init & Inventory Policy
+    const val SDK_INIT_TIMEOUT_MS = 15_000L
+    const val AD_REQUEST_TIMEOUT_MS = 20_000L
+    const val CONSENT_MAX_RETRIES = 4
+    const val CONSENT_RETRY_BASE_MS = 4_000L
     const val APP_OPEN_EXPIRY_MS = 13_800_000L // 3h 50m (< 4h limit)
     const val DEFAULT_AD_EXPIRY_MS = 3_300_000L // 55m
     const val MAX_RETRY_ATTEMPTS = 3
@@ -65,6 +71,18 @@ enum class AdPlacementKey(val format: AdFormat, val priority: Int) {
     PLACES_BANNER(AdFormat.ADAPTIVE_BANNER, 4)
 }
 
+enum class ConsentState {
+    NOT_STARTED,
+    UPDATING,
+    FORM_REQUIRED,
+    FORM_SHOWING,
+    ELIGIBLE,
+    NOT_ELIGIBLE,
+    TRANSIENT_ERROR,
+    WAITING_FOR_NETWORK,
+    RETRY_SCHEDULED
+}
+
 enum class AdLifecycleState {
     IDLE,
     WAITING_FOR_CONSENT,
@@ -94,5 +112,6 @@ enum class AdFailureDomain {
     TIMEOUT,
     INVALID_ACTIVITY,
     EXPIRED,
+    INTERNAL_ERROR,
     UNKNOWN
 }

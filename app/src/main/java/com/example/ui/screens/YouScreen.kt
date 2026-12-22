@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.ChevronRight
@@ -43,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,10 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ads.AdConfig
 import com.example.ads.AdLifecycleState
 import com.example.ads.LocalAds
 import com.example.ads.RewardPurpose
@@ -84,6 +93,8 @@ fun YouScreen(
     val rewardedState = ads?.rewardedAdState?.collectAsStateWithLifecycle()?.value ?: AdLifecycleState.IDLE
 
     var isPrivacyDialogOpen by remember { mutableStateOf(false) }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var isDiagnosticsOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(scrollToTopSignal) {
@@ -393,18 +404,94 @@ fun YouScreen(
 
     if (isPrivacyDialogOpen) {
         AlertDialog(
-            onDismissRequest = { isPrivacyDialogOpen = false },
+            onDismissRequest = {
+                isPrivacyDialogOpen = false
+                versionTapCount = 0
+            },
             title = { Text("Privacy & About WeatherFlow") },
             text = {
-                Text(
-                    "WeatherFlow (v1.0.2)\n\n" +
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "WeatherFlow (v1.0.2)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.clickable {
+                            if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS && ads != null) {
+                                versionTapCount++
+                                if (versionTapCount >= 7) {
+                                    versionTapCount = 0
+                                    isPrivacyDialogOpen = false
+                                    isDiagnosticsOpen = true
+                                }
+                            }
+                        }
+                    )
+                    Text(
                         "Weather forecasts are provided by MET Norway (CC BY 4.0) and air quality observations by Open-Meteo. " +
-                        "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally. Google AdMob may process identifiers, IP address and ad interactions to deliver and measure ads."
-                )
+                            "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally. Google AdMob may process identifiers, IP address and ad interactions to deliver and measure ads."
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = { isPrivacyDialogOpen = false }) {
+                TextButton(onClick = {
+                    isPrivacyDialogOpen = false
+                    versionTapCount = 0
+                }) {
                     Text("Close")
+                }
+            }
+        )
+    }
+
+    if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS && isDiagnosticsOpen && ads != null) {
+        val clipboard = LocalClipboardManager.current
+        val context = LocalContext.current
+        var reportText by remember(isDiagnosticsOpen) { mutableStateOf(ads.buildDiagnosticReport()) }
+
+        AlertDialog(
+            onDismissRequest = { isDiagnosticsOpen = false },
+            title = { Text("Ad Diagnostics") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = reportText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        ads.retryInitializationAndPreload()
+                        reportText = ads.buildDiagnosticReport()
+                    }) {
+                        Text("Retry")
+                    }
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(reportText))
+                    }) {
+                        Text("Copy")
+                    }
+                    TextButton(onClick = {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, "WeatherFlow Ad Diagnostics")
+                            putExtra(android.content.Intent.EXTRA_TEXT, reportText)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent, "Share Ad Diagnostics"))
+                    }) {
+                        Text("Share")
+                    }
+                    TextButton(onClick = { isDiagnosticsOpen = false }) {
+                        Text("Close")
+                    }
                 }
             }
         )

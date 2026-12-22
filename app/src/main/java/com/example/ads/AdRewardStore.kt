@@ -4,32 +4,45 @@ import android.content.Context
 
 /**
  * Persists earned rewards separately by purpose:
- * - AD_FREE_30_MINUTES: timed suppression across app restarts
+ * - AD_FREE_30_MINUTES: timed suppression across app restarts (validated against clock skew/corrupted restore)
  * - PREMIUM_WIDGET_APPEARANCE: unlocked premium widget themes ("aurora", "cyber")
  */
 class AdRewardStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("weather_ad_breaks", Context.MODE_PRIVATE)
 
-    fun getUntilEpochMs(): Long = prefs.getLong(KEY_UNTIL, 0L)
+    fun getUntilEpochMs(nowEpochMs: Long = System.currentTimeMillis()): Long {
+        val raw = prefs.getLong(KEY_UNTIL, 0L)
+        if (raw <= 0L) return 0L
+        // Guard against invalid/corrupted/restored timestamps far in the future
+        val maxAllowed = nowEpochMs + (AdConfig.REWARD_DURATION_MS * 2)
+        if (raw > maxAllowed) {
+            prefs.edit().remove(KEY_UNTIL).apply()
+            return 0L
+        }
+        return raw
+    }
 
     fun isRewardActive(nowEpochMs: Long = System.currentTimeMillis()): Boolean {
-        return getUntilEpochMs() > nowEpochMs
+        return getUntilEpochMs(nowEpochMs) > nowEpochMs
     }
 
     fun remainingMillis(nowEpochMs: Long = System.currentTimeMillis()): Long {
-        return (getUntilEpochMs() - nowEpochMs).coerceAtLeast(0L)
+        return (getUntilEpochMs(nowEpochMs) - nowEpochMs).coerceAtLeast(0L)
     }
 
     fun grantAdFreeReward(
         durationMs: Long = AdConfig.REWARD_DURATION_MS,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Long {
+        if (durationMs <= 0L) {
+            prefs.edit().remove(KEY_UNTIL).apply()
+            return 0L
+        }
         val until = nowEpochMs + durationMs
         prefs.edit().putLong(KEY_UNTIL, until).apply()
         return until
     }
 
-    // Backward-compatible alias
     fun grantReward(
         durationMs: Long = AdConfig.REWARD_DURATION_MS,
         nowEpochMs: Long = System.currentTimeMillis()

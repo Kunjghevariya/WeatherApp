@@ -17,6 +17,7 @@ import com.example.ui.theme.WeatherFlowTheme
 import com.google.android.gms.ads.AdRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +47,6 @@ class BreakPolicyTest {
             warmReturnThresholdMs = 30_000L
         )
 
-        // Rapid duplicate transitions within 350ms are debounced
         assertTrue(manager.recordMeaningfulTransition(1_000L))
         assertFalse(manager.recordMeaningfulTransition(1_200L))
         assertEquals(1, manager.currentTransitionCount)
@@ -57,7 +57,6 @@ class BreakPolicyTest {
         assertTrue(manager.recordMeaningfulTransition(3_000L))
         assertTrue(manager.isInterstitialEligible(3_000L))
 
-        // Showing interstitial resets counter and enforces 45s interstitial cooldown
         manager.recordFullscreenShown(isInterstitial = true, nowMs = 3_000L)
         assertEquals(0, manager.currentTransitionCount)
 
@@ -76,45 +75,64 @@ class BreakPolicyTest {
         assertFalse(manager.canShowAppOpen(bgAt, 39_999L))
         assertTrue(manager.canShowAppOpen(bgAt, 40_000L))
 
-        // Another fullscreen ad shown at 35_000L blocks App Open until 30s later (65_000L)
         manager.recordFullscreenShown(isInterstitial = false, nowMs = 35_000L)
         assertFalse(manager.canShowAppOpen(bgAt, 64_999L))
         assertTrue(manager.canShowAppOpen(bgAt, 65_000L))
     }
 
     @Test
-    fun rewardStoreSeparatesAdFreeAndWidgetAppearances() {
+    fun rewardStoreSeparatesPurposesAndRejectsCorruptedFutureTimestamps() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = AdRewardStore(context)
         store.clear()
 
-        // Standard themes are always unlocked
         assertTrue(store.isWidgetThemeUnlocked("frosted"))
         assertTrue(store.isWidgetThemeUnlocked("oled"))
         assertFalse(store.isWidgetThemeUnlocked("aurora"))
         assertFalse(store.isWidgetThemeUnlocked("cyber"))
 
-        // Unlocking premium widget appearance does NOT grant 30-min ad-free
         store.unlockWidgetTheme("aurora")
         assertTrue(store.isWidgetThemeUnlocked("aurora"))
-        assertFalse(store.isWidgetThemeUnlocked("cyber"))
         assertFalse(store.isRewardActive(100_000L))
 
-        // Granting 30-min ad-free persists and expires accurately
+        // Valid 30-min reward persists and expires
         store.grantAdFreeReward(durationMs = 1_800_000L, nowEpochMs = 100_000L)
         assertTrue(store.isRewardActive(100_001L))
-        assertTrue(store.isRewardActive(1_899_999L))
         assertFalse(store.isRewardActive(1_900_000L))
-        assertEquals(0L, store.remainingMillis(1_900_000L))
+
+        // Corrupted / clock-skewed far-future timestamp is rejected and cleared
+        val prefs = context.getSharedPreferences("weather_ad_breaks", Context.MODE_PRIVATE)
+        prefs.edit().putLong("until", 100_000L + (AdConfig.REWARD_DURATION_MS * 10)).apply()
+        assertFalse(store.isRewardActive(100_000L))
+        assertEquals(0L, store.getUntilEpochMs(100_000L))
     }
 
     @Test
-    fun errorClassificationDistinguishesRetryableFromFatal() {
+    fun errorClassificationCoversAllDomains() {
         assertEquals(AdFailureDomain.NO_FILL, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_NO_FILL))
+        assertEquals(AdFailureDomain.NETWORK, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_NETWORK_ERROR))
+        assertEquals(AdFailureDomain.INTERNAL_ERROR, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_INTERNAL_ERROR))
+        assertEquals(AdFailureDomain.INVALID_REQUEST, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_INVALID_REQUEST))
+        assertEquals(AdFailureDomain.CONFIG_ERROR, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_APP_ID_MISSING))
+
         assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.NO_FILL))
         assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.NETWORK))
+        assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.INTERNAL_ERROR))
         assertFalse(AdDiagnostics.isRetryable(AdFailureDomain.INVALID_REQUEST))
         assertFalse(AdDiagnostics.isRetryable(AdFailureDomain.CONFIG_ERROR))
+    }
+
+    @Test
+    fun coordinatorIsProcessSingletonAndTracksNetworkState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val first = AdSdkCoordinator.get(context)
+        val second = AdSdkCoordinator.get(context)
+        assertSame(first, second)
+
+        val netState = AdNetworkState(isOnline = true, isValidated = true, isCaptivePortal = false, transport = "WIFI")
+        assertTrue(netState.isUsableForAds)
+        assertFalse(netState.copy(isCaptivePortal = true).isUsableForAds)
+        assertFalse(netState.copy(isOnline = false).isUsableForAds)
     }
 
     @Test

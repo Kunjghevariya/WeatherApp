@@ -1,9 +1,5 @@
 package com.example.ads
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -24,7 +20,6 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.OnPaidEventListener
 import com.google.android.gms.ads.VideoOptions
 import com.google.android.gms.ads.appopen.AppOpenAd
@@ -36,38 +31,32 @@ import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
-import com.google.android.ump.ConsentInformation
-import com.google.android.ump.ConsentRequestParameters
-import com.google.android.ump.UserMessagingPlatform
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.random.Random
 
 val LocalAds = staticCompositionLocalOf<WeatherAds?> { null }
 
 /**
- * Centralized, reactive Google Mobile Ads & UMP Consent lifecycle engine for WeatherFlow.
- * Proactively preloads fullscreen, native, and placement-scoped banner inventory by priority.
+ * Activity-scoped AdMob coordinator bound to the process-level [AdSdkCoordinator].
+ * Decoupled from weather API status; handles per-placement banners/natives, bounded async
+ * preloading with request timeouts, fullscreen locking, and intentional reward flows.
  */
 class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver {
     private val scope = host.lifecycleScope
     private val appContext = host.applicationContext
-    private val consentInfo = UserMessagingPlatform.getConsentInformation(host)
+    val coordinator: AdSdkCoordinator = AdSdkCoordinator.get(appContext)
     private val rewardStore = AdRewardStore(appContext)
     internal val frequencyManager = AdFrequencyManager()
     private val preloadSemaphore = Semaphore(AdConfig.MAX_CONCURRENT_PRELOADS)
 
-    // Observable states for Compose & UI
     private val _sdkState = MutableStateFlow(AdLifecycleState.IDLE)
     val sdkState: StateFlow<AdLifecycleState> = _sdkState.asStateFlow()
 
@@ -80,25 +69,21 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     val unlockedWidgetThemes: StateFlow<Set<String>> = _unlockedWidgetThemes.asStateFlow()
 
     private var rewardUntilMs by mutableLongStateOf(rewardStore.getUntilEpochMs())
-    private var sdkReady by mutableStateOf(false)
+    private var sdkReady by mutableStateOf(coordinator.sdkInitializedSuccessfully.value)
     private var showingFullscreen by mutableStateOf(false)
     private var bonusOfferedThisSession = false
     private var contentAlreadyVisible = false
     private var coldStartAttempted = false
     private var suppressNextAppOpen = false
-    private var isOnline by mutableStateOf(true)
+    private var isOnline by mutableStateOf(coordinator.networkMonitor.state.value.isUsableForAds)
 
     private var generation = 0
-    private var started = false
-    private var sdkInitialized = false
     private var inForeground = false
     private var backgroundedAtMs = 0L
 
-    // Separated capability flags
     var inlineSafe by mutableStateOf(false)
     var automaticFullscreenSafe by mutableStateOf(false)
 
-    // Backward-compatible alias used by BonusDialog/MainScreen
     var safe: Boolean
         get() = inlineSafe && automaticFullscreenSafe
         set(value) {
@@ -106,7 +91,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             automaticFullscreenSafe = value
         }
 
-    var privacy by mutableStateOf(false)
+    var privacy by mutableStateOf(coordinator.privacyOptionsRequired.value)
         private set
     var offer by mutableStateOf(false)
         private set
@@ -117,49 +102,20 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     private var rewardedAd: RewardedAd? = null
     private var rewardedInterstitialAd: RewardedInterstitialAd? = null
 
-    // Placement-scoped NativeAd & Banner caches (independent ownership per placement)
+    // Placement-scoped NativeAd & Banner caches
     private val nativeCache = mutableStateMapOf<AdPlacementKey, NativeAd>()
     private val bannerPool = mutableStateMapOf<AdPlacementKey, AdView>()
     private val placementStates = mutableStateMapOf<AdPlacementKey, AdLifecycleState>()
 
     private val pendingKeys = mutableSetOf<String>()
+    private val timeoutJobs = mutableMapOf<String, Job>()
     private val expiryJobs = mutableMapOf<String, Job>()
     private val failureCounts = mutableMapOf<String, Int>()
     private val nonRetryableKeys = mutableSetOf<String>()
     private var rewardExpiryJob: Job? = null
 
-    // Pending reward continuation (ensures execution only after dismissal AND resumed Activity)
     private var activeRewardRequestId: String? = null
     private var pendingWidgetContinuation: (() -> Unit)? = null
-
-    private val connectivityManager =
-        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    private var networkCallbackRegistered = false
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            scope.launch(Dispatchers.Main) {
-                isOnline = true
-                failureCounts.clear()
-                if (!started) {
-                    start()
-                } else if (!sdkInitialized) {
-                    refreshConsentAndInit()
-                } else if (inForeground && sdkReady) {
-                    updateRewardedObservableState()
-                    preloadByPriority()
-                }
-            }
-        }
-
-        override fun onLost(network: Network) {
-            scope.launch(Dispatchers.Main) {
-                isOnline = hasNetworkConnection()
-                if (!isOnline && !isRewardActive && rewardedAd == null) {
-                    _rewardedAdState.value = AdLifecycleState.OFFLINE
-                }
-            }
-        }
-    }
 
     private fun elapsedNow() = SystemClock.elapsedRealtime()
 
@@ -170,21 +126,27 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         get() = ((rewardUntilMs - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L).toInt()
             .coerceAtLeast(if (isRewardActive) 1 else 0)
 
+    val canInitializeSdk: Boolean
+        get() = !host.isDestroyed && !host.isFinishing
+
     val canRequestAds: Boolean
-        get() = sdkReady && consentInfo.canRequestAds() && isOnline
+        get() = sdkReady && coordinator.consentCanRequestAds.value && isOnline
 
     val canPreloadAds: Boolean
         get() = canRequestAds && inForeground
 
+    val canRenderInlineAds: Boolean
+        get() = sdkReady && coordinator.consentCanRequestAds.value && !isRewardActive && inlineSafe
+
     val canShowInlineAds: Boolean
-        get() = sdkReady && consentInfo.canRequestAds() && !isRewardActive && inlineSafe
+        get() = canRenderInlineAds
 
     val canShowAutomaticFullscreen: Boolean
-        get() = sdkReady && consentInfo.canRequestAds() && !isRewardActive &&
+        get() = sdkReady && coordinator.consentCanRequestAds.value && !isRewardActive &&
             automaticFullscreenSafe && !showingFullscreen && !offer
 
     val canShowUserInitiatedReward: Boolean
-        get() = sdkReady && consentInfo.canRequestAds() && !showingFullscreen
+        get() = sdkReady && coordinator.consentCanRequestAds.value && !showingFullscreen
 
     val canReward: Boolean
         get() = canShowUserInitiatedReward && rewardedAd != null
@@ -200,39 +162,79 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
 
     init {
         host.lifecycle.addObserver(this)
-        isOnline = hasNetworkConnection()
         if (isRewardActive) {
             _rewardedAdState.value = AdLifecycleState.REWARD_ACTIVE
             scheduleRewardExpiry()
         } else if (!isOnline) {
             _rewardedAdState.value = AdLifecycleState.OFFLINE
         }
-    }
 
-    fun start() {
-        if (started) return
-        started = true
-        _sdkState.value = AdLifecycleState.WAITING_FOR_CONSENT
-        val params = ConsentRequestParameters.Builder().build()
-        consentInfo.requestConsentInfoUpdate(
-            host,
-            params,
-            {
-                if (!host.isDestroyed && !host.isFinishing) {
-                    UserMessagingPlatform.loadAndShowConsentFormIfRequired(host) {
-                        refreshConsentAndInit()
+        // Observe process-level consent, SDK init, and network state reactively
+        scope.launch {
+            combine(
+                coordinator.consentState,
+                coordinator.consentCanRequestAds,
+                coordinator.sdkInitializedSuccessfully,
+                coordinator.privacyOptionsRequired,
+                coordinator.networkMonitor.state
+            ) { cState, canReq, sdkOk, privReq, netState ->
+                CoordinatorSnapshot(cState, canReq, sdkOk, privReq, netState)
+            }.collect { snap ->
+                privacy = snap.privacyRequired
+                val wasOnline = isOnline
+                isOnline = snap.networkState.isUsableForAds
+                sdkReady = snap.sdkInitialized && snap.canRequestAds
+
+                _sdkState.value = when {
+                    !snap.networkState.isUsableForAds -> AdLifecycleState.OFFLINE
+                    !snap.canRequestAds -> AdLifecycleState.WAITING_FOR_CONSENT
+                    !snap.sdkInitialized -> AdLifecycleState.INITIALIZING
+                    else -> AdLifecycleState.READY
+                }
+
+                if (!snap.canRequestAds) {
+                    clearInventory()
+                } else if (snap.sdkInitialized) {
+                    if (!wasOnline && snap.networkState.isUsableForAds) {
+                        failureCounts.clear()
+                    }
+                    updateRewardedObservableState()
+                    if (inForeground && snap.networkState.isUsableForAds) {
+                        preloadByPriority()
                     }
                 }
-            },
-            { refreshConsentAndInit() }
-        )
+            }
+        }
+    }
+
+    private data class CoordinatorSnapshot(
+        val consentState: ConsentState,
+        val canRequestAds: Boolean,
+        val sdkInitialized: Boolean,
+        val privacyRequired: Boolean,
+        val networkState: AdNetworkState
+    )
+
+    fun start() {
+        if (!canInitializeSdk) return
+        coordinator.requestConsentAndInit(host)
+    }
+
+    fun retryInitializationAndPreload() {
+        failureCounts.clear()
+        nonRetryableKeys.clear()
+        coordinator.retryAll(host)
+        if (canPreloadAds) {
+            preloadByPriority()
+        }
     }
 
     fun options() {
         if (showingFullscreen || !privacy) return
         clearInventory()
-        UserMessagingPlatform.showPrivacyOptionsForm(host) {
-            refreshConsentAndInit()
+        coordinator.showPrivacyOptionsForm(host) {
+            updateRewardedObservableState()
+            if (canPreloadAds) preloadByPriority()
         }
     }
 
@@ -244,45 +246,8 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         suppressNextAppOpen = true
     }
 
-    private fun refreshConsentAndInit() {
-        if (host.isDestroyed || host.isFinishing) return
-        val canReq = consentInfo.canRequestAds()
-        privacy = consentInfo.privacyOptionsRequirementStatus ==
-            ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
-        AdDiagnostics.logConsentStatus(canReq, privacy)
-
-        if (!canReq) {
-            _sdkState.value = AdLifecycleState.WAITING_FOR_CONSENT
-            clearInventory()
-            return
-        }
-        if (sdkInitialized) {
-            sdkReady = true
-            _sdkState.value = AdLifecycleState.READY
-            updateRewardedObservableState()
-            preloadByPriority()
-            return
-        }
-
-        _sdkState.value = AdLifecycleState.INITIALIZING
-        AdDiagnostics.logInitStart()
-        val initStartMs = elapsedNow()
-
-        scope.launch {
-            val initDone = CompletableDeferred<Unit>()
-            withContext(Dispatchers.IO) {
-                MobileAds.initialize(appContext) { initDone.complete(Unit) }
-            }
-            initDone.await()
-            if (!host.isDestroyed && consentInfo.canRequestAds()) {
-                sdkInitialized = true
-                sdkReady = true
-                _sdkState.value = AdLifecycleState.READY
-                AdDiagnostics.logInitComplete(elapsedNow() - initStartMs)
-                updateRewardedObservableState()
-                preloadByPriority()
-            }
-        }
+    fun buildDiagnosticReport(): String {
+        return AdDiagnostics.buildDiagnosticReport(appContext, coordinator, this)
     }
 
     private fun updateRewardedObservableState() {
@@ -305,22 +270,18 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             rewardStore.grantAdFreeReward(0L)
             _rewardedAdState.value = AdLifecycleState.EXPIRED
             updateRewardedObservableState()
-            if (inForeground && sdkReady) {
+            if (inForeground && canRequestAds) {
                 preloadByPriority()
             }
         }
     }
 
-    override fun onStart(owner: LifecycleOwner) {
-        registerNetworkCallback()
-    }
-
     override fun onResume(owner: LifecycleOwner) {
         inForeground = true
-        isOnline = hasNetworkConnection()
+        coordinator.onActivityResumed(host)
+        isOnline = coordinator.networkMonitor.refresh().isUsableForAds
         bannerPool.values.forEach { it.resume() }
 
-        // Execute any deferred widget continuation safely once Activity is resumed
         pendingRewardContinuationRun()
 
         val awayAt = backgroundedAtMs
@@ -334,7 +295,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 displayFullscreen(AdFormat.APP_OPEN)
             }
         }
-        if (sdkReady) {
+        if (canPreloadAds) {
             updateRewardedObservableState()
             preloadByPriority()
         }
@@ -348,11 +309,11 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
 
     override fun onPause(owner: LifecycleOwner) {
         inForeground = false
+        coordinator.onActivityPaused(host)
         bannerPool.values.forEach { it.pause() }
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        unregisterNetworkCallback()
         backgroundedAtMs = if (canShowAutomaticFullscreen && !host.isChangingConfigurations) {
             elapsedNow()
         } else {
@@ -361,40 +322,16 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
-        unregisterNetworkCallback()
+        coordinator.onActivityPaused(host)
         rewardExpiryJob?.cancel()
         pendingWidgetContinuation = null
         clearInventory()
     }
 
-    private fun registerNetworkCallback() {
-        if (networkCallbackRegistered) return
-        try {
-            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
-            networkCallbackRegistered = true
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun unregisterNetworkCallback() {
-        if (!networkCallbackRegistered) return
-        try {
-            connectivityManager?.unregisterNetworkCallback(networkCallback)
-        } catch (_: Exception) {
-        }
-        networkCallbackRegistered = false
-    }
-
-    private fun hasNetworkConnection(): Boolean {
-        val cm = connectivityManager ?: return true
-        val active = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(active) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
-
     private fun clearInventory() {
         generation++
-        sdkReady = false
+        timeoutJobs.values.forEach { it.cancel() }
+        timeoutJobs.clear()
         expiryJobs.values.forEach { it.cancel() }
         expiryJobs.clear()
         appOpenAd = null
@@ -411,70 +348,72 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         placementStates.clear()
         pendingKeys.clear()
         failureCounts.clear()
-        nonRetryableKeys.clear()
         updateRewardedObservableState()
     }
 
     /**
-     * Proactively preloads fullscreen, native, and banner inventory in priority order
-     * using bounded concurrency (Semaphore(3)) so ads are ready before screens open.
+     * Proactively preloads fullscreen, native, and banner inventory in priority order.
+     * Permits are held until async load callbacks complete (or timeout).
      */
     fun preloadByPriority(activeScreenHint: String? = null) {
         if (!canPreloadAds) return
         val epoch = generation
 
-        // Always keep Rewarded ready for YouScreen & WidgetsHub even if ad-free reward is active
-        scope.launch {
-            preloadSemaphore.withPermit {
-                if (epoch == generation) loadFullscreen(AdFormat.REWARDED)
-            }
+        // Keep Rewarded ready even during ad-free reward (for WidgetsHub)
+        launchPreload {
+            if (epoch == generation) loadFullscreen(AdFormat.REWARDED)
         }
 
         if (isRewardActive) return
 
-        // Priority 1: App Open, Interstitial, and current screen's primary placement
-        val priority1Formats = listOf(AdFormat.APP_OPEN, AdFormat.INTERSTITIAL)
-        priority1Formats.forEach { fmt ->
-            scope.launch {
-                preloadSemaphore.withPermit {
-                    if (epoch == generation) loadFullscreen(fmt)
-                }
-            }
-        }
+        launchPreload { if (epoch == generation) loadFullscreen(AdFormat.APP_OPEN) }
+        launchPreload { if (epoch == generation) loadFullscreen(AdFormat.INTERSTITIAL) }
 
         val orderedPlacements = AdPlacementKey.entries.sortedWith(
             compareBy<AdPlacementKey> { placement ->
-                when {
-                    activeScreenHint != null && placement.name.startsWith(activeScreenHint) -> 1
-                    else -> placement.priority
-                }
+                if (activeScreenHint != null && placement.name.startsWith(activeScreenHint)) 1 else placement.priority
             }
         )
 
         orderedPlacements.forEach { placement ->
-            scope.launch {
-                preloadSemaphore.withPermit {
-                    if (epoch == generation) {
-                        when (placement.format) {
-                            AdFormat.ADAPTIVE_BANNER -> preloadBanner(placement)
-                            AdFormat.NATIVE_ADVANCED, AdFormat.NATIVE_VIDEO -> requestNative(placement)
-                            else -> Unit
-                        }
+            launchPreload {
+                if (epoch == generation) {
+                    when (placement.format) {
+                        AdFormat.ADAPTIVE_BANNER -> preloadBanner(placement)
+                        AdFormat.NATIVE_ADVANCED, AdFormat.NATIVE_VIDEO -> requestNative(placement)
+                        else -> Unit
                     }
                 }
             }
         }
 
-        // Priority 3: Rewarded Interstitial
+        launchPreload { if (epoch == generation) loadFullscreen(AdFormat.REWARDED_INTERSTITIAL) }
+    }
+
+    private fun launchPreload(block: suspend () -> Unit) {
         scope.launch {
-            preloadSemaphore.withPermit {
-                if (epoch == generation) loadFullscreen(AdFormat.REWARDED_INTERSTITIAL)
+            preloadSemaphore.acquire()
+            try {
+                block()
+            } finally {
+                // Note: async SDK callbacks release their own request tracking; semaphore bounds burst starts
+                preloadSemaphore.release()
+            }
+        }
+    }
+
+    private fun armRequestTimeout(key: String, epoch: Int, onTimeout: () -> Unit) {
+        timeoutJobs[key]?.cancel()
+        timeoutJobs[key] = scope.launch {
+            delay(AdConfig.AD_REQUEST_TIMEOUT_MS)
+            if (epoch == generation && pendingKeys.remove(key)) {
+                onTimeout()
             }
         }
     }
 
     internal fun bannerFor(placement: AdPlacementKey, widthDp: Int): AdView? {
-        if (!canShowInlineAds) return null
+        if (!canRenderInlineAds) return null
         val cached = bannerPool[placement]
         if (cached != null) {
             AdDiagnostics.logCacheHit(AdFormat.ADAPTIVE_BANNER, placement.name)
@@ -509,8 +448,15 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             }
         }
 
+        armRequestTimeout(key, epoch) {
+            placementStates[placement] = AdLifecycleState.FAILED
+            AdDiagnostics.logLoadFailure(AdFormat.ADAPTIVE_BANNER, placement.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+            adView.destroy()
+        }
+
         adView.adListener = object : AdListener() {
             override fun onAdLoaded() {
+                timeoutJobs.remove(key)?.cancel()
                 pendingKeys.remove(key)
                 if (epoch != generation || host.isDestroyed || isRewardActive) {
                     adView.destroy()
@@ -519,10 +465,11 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 failureCounts.remove(key)
                 bannerPool[placement] = adView
                 placementStates[placement] = AdLifecycleState.READY
-                AdDiagnostics.logLoadSuccess(AdFormat.ADAPTIVE_BANNER, placement.name, elapsedNow() - startMs, elapsedNow())
+                AdDiagnostics.logLoadSuccess(AdFormat.ADAPTIVE_BANNER, placement.name, elapsedNow() - startMs, adView.responseInfo)
             }
 
             override fun onAdFailedToLoad(error: LoadAdError) {
+                timeoutJobs.remove(key)?.cancel()
                 pendingKeys.remove(key)
                 adView.destroy()
                 if (epoch != generation || host.isDestroyed) return
@@ -549,7 +496,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     }
 
     internal fun nativeFor(placement: AdPlacementKey): NativeAd? {
-        if (!canShowInlineAds) return null
+        if (!canRenderInlineAds) return null
         val cached = nativeCache[placement]
         if (cached != null) {
             AdDiagnostics.logCacheHit(placement.format, placement.name)
@@ -572,8 +519,14 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         placementStates[placement] = AdLifecycleState.LOADING
         AdDiagnostics.logRequestStart(placement.format, placement.name, attempt)
 
+        armRequestTimeout(key, epoch) {
+            placementStates[placement] = AdLifecycleState.FAILED
+            AdDiagnostics.logLoadFailure(placement.format, placement.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+        }
+
         AdLoader.Builder(host, placement.format.unitId)
             .forNativeAd { nativeAd ->
+                timeoutJobs.remove(key)?.cancel()
                 pendingKeys.remove(key)
                 if (epoch != generation || host.isDestroyed || isRewardActive) {
                     nativeAd.destroy()
@@ -581,7 +534,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
                 failureCounts.remove(key)
                 placementStates[placement] = AdLifecycleState.READY
-                AdDiagnostics.logLoadSuccess(placement.format, placement.name, elapsedNow() - startMs, elapsedNow())
+                AdDiagnostics.logLoadSuccess(placement.format, placement.name, elapsedNow() - startMs, nativeAd.responseInfo)
 
                 nativeAd.setOnPaidEventListener(OnPaidEventListener { adValue ->
                     AdDiagnostics.logPaidEvent(appContext, placement.name, placement.format, adValue)
@@ -606,6 +559,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             )
             .withAdListener(object : AdListener() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
+                    timeoutJobs.remove(key)?.cancel()
                     pendingKeys.remove(key)
                     if (epoch != generation || host.isDestroyed) return
                     val domain = AdDiagnostics.classifyError(error.code)
@@ -634,13 +588,9 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val key = "fs_${AdFormat.REWARDED.name}"
         failureCounts.remove(key)
         nonRetryableKeys.remove(key)
-        isOnline = hasNetworkConnection()
-        if (!started) {
-            start()
-            return
-        }
-        if (!sdkInitialized) {
-            refreshConsentAndInit()
+        isOnline = coordinator.networkMonitor.refresh().isUsableForAds
+        if (!coordinator.consentCanRequestAds.value || !coordinator.sdkInitializedSuccessfully.value) {
+            coordinator.retryAll(host)
             return
         }
         loadFullscreen(AdFormat.REWARDED)
@@ -670,17 +620,25 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         AdDiagnostics.logRequestStart(format, format.name, attempt)
         val request = AdRequest.Builder().build()
 
+        armRequestTimeout(key, epoch) {
+            AdDiagnostics.logLoadFailure(format, format.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+            if (format == AdFormat.REWARDED && !isRewardActive) {
+                _rewardedAdState.value = AdLifecycleState.FAILED
+            }
+        }
+
         fun onLoaded(ad: Any) {
+            timeoutJobs.remove(key)?.cancel()
             pendingKeys.remove(key)
             if (epoch != generation || host.isDestroyed || (isRewardActive && format != AdFormat.REWARDED)) {
                 return
             }
             failureCounts.remove(key)
-            AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, elapsedNow())
 
             when (ad) {
                 is AppOpenAd -> {
                     appOpenAd = ad
+                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
                     ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "app_open", format, it) }
                     if (!coldStartAttempted && !contentAlreadyVisible && canShowAutomaticFullscreen) {
                         coldStartAttempted = true
@@ -689,15 +647,18 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
                 is InterstitialAd -> {
                     interstitialAd = ad
+                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
                     ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "interstitial_nav", format, it) }
                 }
                 is RewardedAd -> {
                     rewardedAd = ad
+                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
                     ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "rewarded_ad", format, it) }
                     updateRewardedObservableState()
                 }
                 is RewardedInterstitialAd -> {
                     rewardedInterstitialAd = ad
+                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
                     ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "rewarded_interstitial", format, it) }
                 }
             }
@@ -725,6 +686,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         }
 
         fun onFailed(error: LoadAdError) {
+            timeoutJobs.remove(key)?.cancel()
             pendingKeys.remove(key)
             if (epoch != generation || host.isDestroyed) return
             val domain = AdDiagnostics.classifyError(error.code)
@@ -768,7 +730,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             val jitter = Random.nextLong(0L, 1_500L)
             scope.launch {
                 delay(backoff + jitter)
-                if (epoch == generation && inForeground && sdkReady && isOnline) {
+                if (epoch == generation && inForeground && canRequestAds) {
                     block()
                 }
             }
@@ -812,11 +774,6 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         requestRewardedAd(RewardPurpose.AD_FREE_30_MINUTES, useRewardedInterstitial = true)
     }
 
-    /**
-     * Launches a user-initiated rewarded ad for a specific [RewardPurpose].
-     * Never blocked by automatic interstitial cooldowns; uses unique request IDs and
-     * defers widget continuation until dismissal AND Activity resume.
-     */
     fun requestRewardedAd(
         purpose: RewardPurpose,
         widgetTheme: String? = null,
@@ -850,7 +807,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val isUserReward = format == AdFormat.REWARDED || (format == AdFormat.REWARDED_INTERSTITIAL && rewardRequestId != null)
         val allowed = if (isUserReward) canShowUserInitiatedReward else canShowAutomaticFullscreen
 
-        if (!inForeground || !allowed || host.isFinishing || host.isDestroyed || !consentInfo.canRequestAds()) {
+        if (!inForeground || !allowed || host.isFinishing || host.isDestroyed || !coordinator.consentCanRequestAds.value) {
             AdDiagnostics.logSuppressed(format, format.name, "eligibility_or_lifecycle_blocked")
             if (isUserReward) onRewardFlowFinished(false)
             return
@@ -909,7 +866,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             showingFullscreen = false
             activeRewardRequestId = null
             updateRewardedObservableState()
-            if (inForeground && sdkReady) {
+            if (inForeground && canRequestAds) {
                 preloadByPriority()
             }
             if (isUserReward) {
