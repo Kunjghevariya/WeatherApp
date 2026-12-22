@@ -69,7 +69,6 @@ class AdNetworkMonitor(context: Context) {
         val next = evaluateCurrentNetwork()
         if (next != prev) {
             _state.value = next
-            AdDiagnostics.logNetworkChange(next)
             if (next.isUsableForAds && (!prev.isUsableForAds || prev.transport != next.transport)) {
                 val snapshot = synchronized(listeners) { listeners.toList() }
                 snapshot.forEach { it.invoke(next) }

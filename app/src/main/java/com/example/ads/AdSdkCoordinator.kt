@@ -2,7 +2,6 @@ package com.example.ads
 
 import android.app.Activity
 import android.content.Context
-import android.os.SystemClock
 import com.google.android.gms.ads.MobileAds
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
@@ -53,21 +52,10 @@ class AdSdkCoordinator private constructor(context: Context) {
     )
     val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
 
-    private val _sdkInitInProgress = MutableStateFlow(false)
-    val sdkInitInProgress: StateFlow<Boolean> = _sdkInitInProgress.asStateFlow()
-
     private val _sdkInitializedSuccessfully = MutableStateFlow(false)
     val sdkInitializedSuccessfully: StateFlow<Boolean> = _sdkInitializedSuccessfully.asStateFlow()
 
     @Volatile var consentUpdateInProgress: Boolean = false
-        private set
-    @Volatile var consentUpdateCompleted: Boolean = false
-        private set
-    @Volatile var lastConsentErrorCode: Int? = null
-        private set
-    @Volatile var lastConsentErrorMessage: String? = null
-        private set
-    @Volatile var adapterSummary: String = "pending"
         private set
 
     init {
@@ -129,7 +117,6 @@ class AdSdkCoordinator private constructor(context: Context) {
                 scope.launch { ensureSdkInitialized() }
             } else {
                 _consentState.value = ConsentState.WAITING_FOR_NETWORK
-                AdDiagnostics.logConsentStatus(ConsentState.WAITING_FOR_NETWORK, false, _privacyOptionsRequired.value)
             }
             return
         }
@@ -137,7 +124,6 @@ class AdSdkCoordinator private constructor(context: Context) {
         consentRetryJob?.cancel()
         consentUpdateInProgress = true
         _consentState.value = ConsentState.UPDATING
-        AdDiagnostics.logConsentUpdateStart(consentRetryAttempt + 1)
 
         val params = ConsentRequestParameters.Builder().build()
         consentInfo.requestConsentInfoUpdate(
@@ -145,23 +131,17 @@ class AdSdkCoordinator private constructor(context: Context) {
             params,
             {
                 consentUpdateInProgress = false
-                consentUpdateCompleted = true
                 consentRetryAttempt = 0
-                lastConsentErrorCode = null
-                lastConsentErrorMessage = null
                 evaluateConsentAndMaybeShowForm()
             },
-            { formError ->
+            { _ ->
                 consentUpdateInProgress = false
-                lastConsentErrorCode = formError.errorCode
-                lastConsentErrorMessage = formError.message
                 val priorCanRequest = consentInfo.canRequestAds()
                 _consentCanRequestAds.value = priorCanRequest
                 _privacyOptionsRequired.value = consentInfo.privacyOptionsRequirementStatus ==
                     ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
                 val willRetry = !priorCanRequest && consentRetryAttempt < AdConfig.CONSENT_MAX_RETRIES
-                AdDiagnostics.logConsentFailure(formError.errorCode, formError.message, priorCanRequest, willRetry)
 
                 if (priorCanRequest) {
                     _consentState.value = ConsentState.ELIGIBLE
@@ -183,15 +163,12 @@ class AdSdkCoordinator private constructor(context: Context) {
 
         if (consentInfo.isConsentFormAvailable && !canReq) {
             _consentState.value = ConsentState.FORM_REQUIRED
-            AdDiagnostics.logConsentStatus(ConsentState.FORM_REQUIRED, false, _privacyOptionsRequired.value)
             showConsentFormIfResumed()
         } else if (canReq) {
             _consentState.value = ConsentState.ELIGIBLE
-            AdDiagnostics.logConsentStatus(ConsentState.ELIGIBLE, true, _privacyOptionsRequired.value)
             scope.launch { ensureSdkInitialized() }
         } else {
             _consentState.value = ConsentState.NOT_ELIGIBLE
-            AdDiagnostics.logConsentStatus(ConsentState.NOT_ELIGIBLE, false, _privacyOptionsRequired.value)
         }
     }
 
@@ -214,7 +191,6 @@ class AdSdkCoordinator private constructor(context: Context) {
             _consentCanRequestAds.value = canReq
             val nextState = if (canReq) ConsentState.ELIGIBLE else ConsentState.NOT_ELIGIBLE
             _consentState.value = nextState
-            AdDiagnostics.logConsentStatus(nextState, canReq, _privacyOptionsRequired.value)
             if (canReq) {
                 scope.launch { ensureSdkInitialized() }
             }
@@ -258,32 +234,20 @@ class AdSdkCoordinator private constructor(context: Context) {
         if (_sdkInitializedSuccessfully.value) return@withLock true
         if (!consentInfo.canRequestAds()) return@withLock false
 
-        _sdkInitInProgress.value = true
-        AdDiagnostics.logInitStart()
-        val startMs = SystemClock.elapsedRealtime()
 
-        val result = CompletableDeferred<String>()
+        val result = CompletableDeferred<Unit>()
         withContext(Dispatchers.IO) {
-            MobileAds.initialize(appContext) { initStatus ->
-                val summary = initStatus.adapterStatusMap.entries.joinToString(", ") { (name, status) ->
-                    "${name.substringAfterLast('.')}:${status.initializationState.name}"
-                }
-                result.complete(summary)
-            }
+            MobileAds.initialize(appContext) { result.complete(Unit) }
         }
 
-        val summary = withTimeoutOrNull(AdConfig.SDK_INIT_TIMEOUT_MS) {
+        val completed = withTimeoutOrNull(AdConfig.SDK_INIT_TIMEOUT_MS) {
             result.await()
         }
 
-        _sdkInitInProgress.value = false
-        return@withLock if (summary != null) {
-            adapterSummary = summary
+        return@withLock if (completed != null) {
             _sdkInitializedSuccessfully.value = true
-            AdDiagnostics.logInitComplete(SystemClock.elapsedRealtime() - startMs, summary)
             true
         } else {
-            AdDiagnostics.logInitTimeout(AdConfig.SDK_INIT_TIMEOUT_MS)
             false
         }
     }

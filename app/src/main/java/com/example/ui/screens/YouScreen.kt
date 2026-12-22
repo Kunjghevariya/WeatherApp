@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -46,7 +45,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,8 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
-import com.example.ads.AdConfig
-import com.example.ads.AdDiagnosticStore
 import com.example.ads.AdLifecycleState
 import com.example.ads.LocalAds
 import com.example.ads.RewardPurpose
@@ -86,7 +82,6 @@ fun YouScreen(
     onNavigateToWidgets: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onNavigateToTrustCenter: () -> Unit = {},
-    onNavigateToAdDiagnostics: () -> Unit = {},
     scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -97,12 +92,7 @@ fun YouScreen(
     val rewardedState = ads?.rewardedAdState?.collectAsStateWithLifecycle()?.value ?: AdLifecycleState.IDLE
 
     var isPrivacyDialogOpen by remember { mutableStateOf(false) }
-    var versionTapCount by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
-
-    LaunchedEffect(Unit) {
-        AdDiagnosticStore.recordStartupEvent("WF_ADS", "you_screen_composed")
-    }
 
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) {
@@ -398,21 +388,11 @@ fun YouScreen(
                     subtitle = "Providers, cache status and licenses",
                     onClick = onNavigateToTrustCenter
                 )
-                if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS) {
-                    HorizontalDivider(color = tokens.divider)
-                    NavigationRowItem(
-                        icon = Icons.Default.NetworkCheck,
-                        title = "Ad diagnostics",
-                        subtitle = "Check advertisement connection and loading status",
-                        onClick = onNavigateToAdDiagnostics,
-                        testTag = "you_ad_diagnostics_row"
-                    )
-                }
                 HorizontalDivider(color = tokens.divider)
                 NavigationRowItem(
                     icon = Icons.Default.Info,
                     title = "Privacy & about WeatherFlow",
-                    subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.QA_BUILD_ID})",
+                    subtitle = "Version ${BuildConfig.VERSION_NAME}",
                     onClick = { isPrivacyDialogOpen = true }
                 )
             }
@@ -423,24 +403,13 @@ fun YouScreen(
         AlertDialog(
             onDismissRequest = {
                 isPrivacyDialogOpen = false
-                versionTapCount = 0
             },
             title = { Text("Privacy & About WeatherFlow") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "WeatherFlow (v${BuildConfig.VERSION_NAME} • ${BuildConfig.QA_BUILD_ID})",
+                        text = "WeatherFlow (v${BuildConfig.VERSION_NAME})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        modifier = Modifier.clickable {
-                            if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS) {
-                                versionTapCount++
-                                if (versionTapCount >= 7) {
-                                    versionTapCount = 0
-                                    isPrivacyDialogOpen = false
-                                    onNavigateToAdDiagnostics()
-                                }
-                            }
-                        }
                     )
                     Text(
                         "Weather forecasts are provided by MET Norway (CC BY 4.0) and air quality observations by Open-Meteo. " +
@@ -451,7 +420,6 @@ fun YouScreen(
             confirmButton = {
                 TextButton(onClick = {
                     isPrivacyDialogOpen = false
-                    versionTapCount = 0
                 }) {
                     Text("Close")
                 }

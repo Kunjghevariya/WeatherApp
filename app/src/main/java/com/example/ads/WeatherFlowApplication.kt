@@ -1,16 +1,13 @@
 package com.example.ads
 
 import android.app.Application
-import com.example.BuildConfig
+import java.io.File
 
 class WeatherFlowApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        AdDiagnosticStore.markProcessCreated()
-        AdDiagnosticStore.initSession(this)
-        AdDiagnosticStore.recordStartupEvent(
-            "WF_ADS",
-            "app_process_created version=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) qa=${BuildConfig.QA_BUILD_ID}"
-        )
+        // Remove only the retired QA report on upgrade, preserving rewards and user settings.
+        val oldReport = File(dataDir, "shared_prefs/wf_ad_diag_session.xml")
+        if (oldReport.exists()) deleteSharedPreferences("wf_ad_diag_session")
     }
 }

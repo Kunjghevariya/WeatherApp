@@ -12,9 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.example.BuildConfig
 import com.example.ads.components.RewardedAdCard
-import com.example.ui.screens.AdDiagnosticsScreen
 import com.example.ui.theme.WeatherFlowTheme
 import com.google.android.gms.ads.AdRequest
 import org.junit.Assert.assertEquals
@@ -111,17 +109,17 @@ class BreakPolicyTest {
 
     @Test
     fun errorClassificationCoversAllDomains() {
-        assertEquals(AdFailureDomain.NO_FILL, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_NO_FILL))
-        assertEquals(AdFailureDomain.NETWORK, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_NETWORK_ERROR))
-        assertEquals(AdFailureDomain.INTERNAL_ERROR, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_INTERNAL_ERROR))
-        assertEquals(AdFailureDomain.INVALID_REQUEST, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_INVALID_REQUEST))
-        assertEquals(AdFailureDomain.CONFIG_ERROR, AdDiagnostics.classifyError(AdRequest.ERROR_CODE_APP_ID_MISSING))
+        assertEquals(AdFailureDomain.NO_FILL, AdDelivery.classifyError(AdRequest.ERROR_CODE_NO_FILL))
+        assertEquals(AdFailureDomain.NETWORK, AdDelivery.classifyError(AdRequest.ERROR_CODE_NETWORK_ERROR))
+        assertEquals(AdFailureDomain.INTERNAL_ERROR, AdDelivery.classifyError(AdRequest.ERROR_CODE_INTERNAL_ERROR))
+        assertEquals(AdFailureDomain.INVALID_REQUEST, AdDelivery.classifyError(AdRequest.ERROR_CODE_INVALID_REQUEST))
+        assertEquals(AdFailureDomain.CONFIG_ERROR, AdDelivery.classifyError(AdRequest.ERROR_CODE_APP_ID_MISSING))
 
-        assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.NO_FILL))
-        assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.NETWORK))
-        assertTrue(AdDiagnostics.isRetryable(AdFailureDomain.INTERNAL_ERROR))
-        assertFalse(AdDiagnostics.isRetryable(AdFailureDomain.INVALID_REQUEST))
-        assertFalse(AdDiagnostics.isRetryable(AdFailureDomain.CONFIG_ERROR))
+        assertTrue(AdDelivery.isRetryable(AdFailureDomain.NO_FILL))
+        assertTrue(AdDelivery.isRetryable(AdFailureDomain.NETWORK))
+        assertTrue(AdDelivery.isRetryable(AdFailureDomain.INTERNAL_ERROR))
+        assertFalse(AdDelivery.isRetryable(AdFailureDomain.INVALID_REQUEST))
+        assertFalse(AdDelivery.isRetryable(AdFailureDomain.CONFIG_ERROR))
     }
 
     @Test
@@ -175,38 +173,5 @@ class BreakPolicyTest {
         state = AdLifecycleState.REWARD_ACTIVE
         composeRule.onNodeWithText("Ad-free experience active").assertIsDisplayed()
         composeRule.onNodeWithText("Uninterrupted weather active • 28 min remaining").assertIsDisplayed()
-    }
-
-    @Test
-    fun independentDiagnosticsWorksWithoutAdManagerConsentOrInternet() {
-        assertTrue(AdConfig.ENABLE_DIAGNOSTIC_TOOLS)
-        assertTrue(BuildConfig.QA_BUILD_ID == "WEATHERFLOW-V8-INTERNAL" || BuildConfig.QA_BUILD_ID == "WEATHERFLOW-V7-INDEPENDENT")
-        assertEquals("1.0.5", BuildConfig.VERSION_NAME)
-        assertEquals(6, BuildConfig.VERSION_CODE)
-
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val snapshot = AdDiagnosticStore.collectSnapshot(context, ads = null, localAdsAvailable = false)
-        assertFalse(snapshot.managerAvailable)
-        assertFalse(snapshot.localAdsProviderAvailable)
-        assertEquals("Advertisement manager missing", snapshot.rootCauseSummary)
-        assertEquals(10, snapshot.placements.size)
-
-        val report = snapshot.toFormattedReport()
-        assertTrue(report.contains("QA Build ID: ${BuildConfig.QA_BUILD_ID}"))
-        assertTrue(report.contains("Version Name: 1.0.5"))
-        assertTrue(report.contains("Version Code: 6"))
-        assertTrue(report.contains("Manager Available: false"))
-
-        composeRule.setContent {
-            WeatherFlowTheme {
-                AdDiagnosticsScreen(ads = null, onBack = {})
-            }
-        }
-        composeRule.onNodeWithText("Ad diagnostics").assertIsDisplayed()
-        composeRule.onNodeWithText("Advertisement manager missing").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry Ad Init").assertIsDisplayed()
-        composeRule.onNodeWithText("Copy").assertIsDisplayed()
-        composeRule.onNodeWithText("Share").assertIsDisplayed()
-        composeRule.onNodeWithText("Export .txt").assertIsDisplayed()
     }
 }

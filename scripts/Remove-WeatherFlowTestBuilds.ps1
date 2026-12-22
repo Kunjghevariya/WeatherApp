@@ -11,7 +11,8 @@ $names = @(
     'WeatherFlow-Ads-Diagnostics-V6.apk',
     'WeatherFlow-V7-Standard.apk',
     'WeatherFlow-V7-Independent.apk',
-    'WeatherFlow-v1.0.5-Internal-TestAds.aab'
+    'WeatherFlow-v1.0.5-Internal-TestAds.aab',
+    'WeatherFlow-V9-Optimized.apk'
 )
 foreach ($name in $names) {
     $path = Join-Path $output $name

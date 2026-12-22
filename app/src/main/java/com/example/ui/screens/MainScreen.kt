@@ -85,7 +85,6 @@ fun NavigationHost(
     onOpenSettings: () -> Unit,
     onNavigateToWidgets: () -> Unit,
     onNavigateToTrustCenter: () -> Unit = {},
-    onNavigateToAdDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = uiState.userSettings.reducedMotion
@@ -138,7 +137,6 @@ fun NavigationHost(
                     onNavigateToWidgets = onNavigateToWidgets,
                     onOpenSettings = onOpenSettings,
                     onNavigateToTrustCenter = onNavigateToTrustCenter,
-                    onNavigateToAdDiagnostics = onNavigateToAdDiagnostics
                 )
             }
         }
@@ -158,12 +156,7 @@ fun MainScreen(
     var isSettingsOpen by rememberSaveable { mutableStateOf(false) }
     var isWidgetsHubOpen by rememberSaveable { mutableStateOf(false) }
     var isTrustCenterOpen by rememberSaveable { mutableStateOf(false) }
-    var isAdDiagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var scrollToTopSignal by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        com.example.ads.AdDiagnosticStore.recordStartupEvent("WF_ADS", "main_screen_composed")
-    }
 
     val tokens = WeatherFlowThemeTokens.colors
     val ads = com.example.ads.LocalAds.current
@@ -178,9 +171,9 @@ fun MainScreen(
     }
     if (ads != null) com.example.ads.BonusDialog(ads)
 
-    LaunchedEffect(currentTab, isWidgetsHubOpen, isTrustCenterOpen, isAdDiagnosticsOpen, isSettingsOpen) {
+    LaunchedEffect(currentTab, isWidgetsHubOpen, isTrustCenterOpen, isSettingsOpen) {
         val targetIntensity = when {
-            isWidgetsHubOpen || isTrustCenterOpen || isAdDiagnosticsOpen || isSettingsOpen -> SkyIntensity.CALM
+            isWidgetsHubOpen || isTrustCenterOpen || isSettingsOpen -> SkyIntensity.CALM
             currentTab == MainTab.TODAY || currentTab == MainTab.TIMELINE -> SkyIntensity.IMMERSIVE
             currentTab == MainTab.PLAN || currentTab == MainTab.PLACES -> SkyIntensity.SUBDUED
             else -> SkyIntensity.CALM
@@ -188,11 +181,10 @@ fun MainScreen(
         onSkyIntensityChanged(targetIntensity)
     }
 
-    BackHandler(enabled = isWidgetsHubOpen || isTrustCenterOpen || isAdDiagnosticsOpen || currentTab != MainTab.TODAY) {
+    BackHandler(enabled = isWidgetsHubOpen || isTrustCenterOpen || currentTab != MainTab.TODAY) {
         when {
             isWidgetsHubOpen -> isWidgetsHubOpen = false
             isTrustCenterOpen -> isTrustCenterOpen = false
-            isAdDiagnosticsOpen -> isAdDiagnosticsOpen = false
             else -> {
                 currentTab = MainTab.TODAY
                 onTabSelected(MainTab.TODAY)
@@ -203,13 +195,13 @@ fun MainScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
-        contentWindowInsets = if (!isWidgetsHubOpen && !isTrustCenterOpen && !isAdDiagnosticsOpen) {
+        contentWindowInsets = if (!isWidgetsHubOpen && !isTrustCenterOpen) {
             WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         } else {
             WindowInsets.systemBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         },
         bottomBar = {
-            if (!isWidgetsHubOpen && !isTrustCenterOpen && !isAdDiagnosticsOpen) {
+            if (!isWidgetsHubOpen && !isTrustCenterOpen) {
                 Column {
                     HorizontalDivider(thickness = 0.5.dp, color = tokens.divider)
                     NavigationBar(
@@ -295,15 +287,6 @@ fun MainScreen(
                         .padding(innerPadding)
                 )
             }
-            isAdDiagnosticsOpen -> {
-                AdDiagnosticsScreen(
-                    ads = ads,
-                    onBack = { isAdDiagnosticsOpen = false },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                )
-            }
             else -> {
                 NavigationHost(
                     currentTab = currentTab,
@@ -324,7 +307,6 @@ fun MainScreen(
                     onOpenSettings = { isSettingsOpen = true },
                     onNavigateToWidgets = { isWidgetsHubOpen = true },
                     onNavigateToTrustCenter = { isTrustCenterOpen = true },
-                    onNavigateToAdDiagnostics = { isAdDiagnosticsOpen = true },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)

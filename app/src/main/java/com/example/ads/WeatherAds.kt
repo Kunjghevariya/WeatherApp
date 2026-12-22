@@ -225,15 +225,6 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         coordinator.enableFormAfterOnboarding(host)
     }
 
-    fun retryInitializationAndPreload() {
-        failureCounts.clear()
-        nonRetryableKeys.clear()
-        coordinator.retryAll(host)
-        if (canPreloadAds) {
-            preloadByPriority()
-        }
-    }
-
     fun options() {
         if (showingFullscreen || !privacy) return
         clearInventory()
@@ -249,10 +240,6 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
 
     fun suppressNextWarmOpen() {
         suppressNextAppOpen = true
-    }
-
-    fun buildDiagnosticReport(): String {
-        return AdDiagnostics.buildDiagnosticReport(appContext, coordinator, this)
     }
 
     private fun updateRewardedObservableState() {
@@ -319,7 +306,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        AdDiagnosticStore.persistCurrentSession(appContext)
+
         backgroundedAtMs = if (canShowAutomaticFullscreen && !host.isChangingConfigurations) {
             elapsedNow()
         } else {
@@ -366,7 +353,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     fun preloadByPriority(activeScreenHint: String? = null) {
         if (activeScreenHint != null) screenHint = activeScreenHint
         if (!canPreloadAds) return
-        AdDiagnosticStore.recordEvent("WF_ADS_LOAD", "preload_started hint=$screenHint", dedupeKey = "preload_$screenHint")
+
         queue.screen = screenHint
         if (!isRewardActive) {
             AdPlacementKey.entries.forEach { placement ->
@@ -429,10 +416,10 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if (!canRenderInlineAds) return null
         val cached = bannerPool[placement]
         if (cached != null) {
-            AdDiagnostics.logCacheHit(AdFormat.ADAPTIVE_BANNER, placement.name)
+
             return cached
         }
-        AdDiagnostics.logCacheMiss(AdFormat.ADAPTIVE_BANNER, placement.name)
+
         preloadBanner(placement, widthDp)
         return bannerPool[placement]
     }
@@ -452,31 +439,20 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if ((failureCounts[key] ?: 0) > AdConfig.MAX_RETRY_ATTEMPTS || !pendingKeys.add(key)) return
 
         val epoch = generation
-        val startMs = elapsedNow()
-        val attempt = (failureCounts[key] ?: 0) + 1
         placementStates[placement] = AdLifecycleState.LOADING
-        AdDiagnosticStore.updatePlacement(placement) {
-            it.copy(
-                requestAttempted = true,
-                state = AdLifecycleState.LOADING.name,
-                lastRequestEpochMs = System.currentTimeMillis(),
-                retryCount = attempt - 1
-            )
-        }
-        AdDiagnostics.logRequestStart(AdFormat.ADAPTIVE_BANNER, placement.name, attempt)
 
         val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(host, widthDp)
         val adView = AdView(host).apply {
             adUnitId = placement.format.unitId
             setAdSize(adSize)
             setOnPaidEventListener { adValue ->
-                AdDiagnostics.logPaidEvent(appContext, placement.name, AdFormat.ADAPTIVE_BANNER, adValue)
+                AdDelivery.logPaidEvent(appContext, placement.name, AdFormat.ADAPTIVE_BANNER, adValue)
             }
         }
 
         val token = armRequestTimeout(key, epoch) {
             placementStates[placement] = AdLifecycleState.FAILED
-            AdDiagnostics.logLoadFailure(AdFormat.ADAPTIVE_BANNER, placement.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+
             adView.destroy()
             scheduleRetry(key, epoch) { preloadBanner(placement, widthDp) }
         }
@@ -491,37 +467,17 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 failureCounts.remove(key)
                 bannerPool[placement] = adView
                 placementStates[placement] = AdLifecycleState.READY
-                val dur = elapsedNow() - startMs
-                AdDiagnosticStore.updatePlacement(placement) {
-                    it.copy(
-                        state = AdLifecycleState.READY.name,
-                        loadingDurationMs = dur,
-                        errorCode = null,
-                        errorDomain = null,
-                        errorMessage = null
-                    )
-                }
-                AdDiagnostics.logLoadSuccess(AdFormat.ADAPTIVE_BANNER, placement.name, dur, adView.responseInfo)
+
             }
 
             override fun onAdFailedToLoad(error: LoadAdError) {
                 if (!finishRequest(key, token)) return
                 adView.destroy()
                 if (epoch != generation || host.isDestroyed) return
-                val domain = AdDiagnostics.classifyError(error.code)
+                val domain = AdDelivery.classifyError(error.code)
                 placementStates[placement] = AdLifecycleState.FAILED
-                AdDiagnosticStore.updatePlacement(placement) {
-                    it.copy(
-                        state = AdLifecycleState.FAILED.name,
-                        loadingDurationMs = elapsedNow() - startMs,
-                        errorCode = error.code,
-                        errorDomain = domain.name,
-                        errorMessage = error.message,
-                        retryCount = attempt
-                    )
-                }
-                AdDiagnostics.logLoadFailure(AdFormat.ADAPTIVE_BANNER, placement.name, domain, error.code, error.message, attempt)
-                if (AdDiagnostics.isRetryable(domain)) {
+
+                if (AdDelivery.isRetryable(domain)) {
                     scheduleRetry(key, epoch) { preloadBanner(placement, widthDp) }
                 } else {
                     nonRetryableKeys.add(key)
@@ -529,10 +485,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             }
 
             override fun onAdImpression() {
-                AdDiagnosticStore.updatePlacement(placement) {
-                    it.copy(actualDisplay = true, impressionRecorded = true)
-                }
-                AdDiagnostics.logImpression(appContext, placement.name, AdFormat.ADAPTIVE_BANNER)
+                AdDelivery.logImpression(appContext, placement.name, AdFormat.ADAPTIVE_BANNER)
             }
 
             override fun onAdClicked() {
@@ -547,10 +500,10 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if (!canRenderInlineAds) return null
         val cached = nativeCache[placement]
         if (cached != null) {
-            AdDiagnostics.logCacheHit(placement.format, placement.name)
+
             return cached
         }
-        AdDiagnostics.logCacheMiss(placement.format, placement.name)
+
         requestNative(placement)
         return null
     }
@@ -566,22 +519,11 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if ((failureCounts[key] ?: 0) > AdConfig.MAX_RETRY_ATTEMPTS || !pendingKeys.add(key)) return
 
         val epoch = generation
-        val startMs = elapsedNow()
-        val attempt = (failureCounts[key] ?: 0) + 1
         placementStates[placement] = AdLifecycleState.LOADING
-        AdDiagnosticStore.updatePlacement(placement) {
-            it.copy(
-                requestAttempted = true,
-                state = AdLifecycleState.LOADING.name,
-                lastRequestEpochMs = System.currentTimeMillis(),
-                retryCount = attempt - 1
-            )
-        }
-        AdDiagnostics.logRequestStart(placement.format, placement.name, attempt)
 
         val token = armRequestTimeout(key, epoch) {
             placementStates[placement] = AdLifecycleState.FAILED
-            AdDiagnostics.logLoadFailure(placement.format, placement.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+
             scheduleRetry(key, epoch) { requestNative(placement) }
         }
 
@@ -594,20 +536,9 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
                 failureCounts.remove(key)
                 placementStates[placement] = AdLifecycleState.READY
-                val dur = elapsedNow() - startMs
-                AdDiagnosticStore.updatePlacement(placement) {
-                    it.copy(
-                        state = AdLifecycleState.READY.name,
-                        loadingDurationMs = dur,
-                        errorCode = null,
-                        errorDomain = null,
-                        errorMessage = null
-                    )
-                }
-                AdDiagnostics.logLoadSuccess(placement.format, placement.name, dur, nativeAd.responseInfo)
 
                 nativeAd.setOnPaidEventListener(OnPaidEventListener { adValue ->
-                    AdDiagnostics.logPaidEvent(appContext, placement.name, placement.format, adValue)
+                    AdDelivery.logPaidEvent(appContext, placement.name, placement.format, adValue)
                 })
 
                 nativeCache.put(placement, nativeAd)?.destroy()
@@ -615,7 +546,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 expiryJobs[key] = scope.launch {
                     delay(AdConfig.DEFAULT_AD_EXPIRY_MS)
                     if (nativeCache[placement] === nativeAd) {
-                        AdDiagnostics.logInventoryExpired(placement.format, placement.name)
+
                         placementStates[placement] = AdLifecycleState.EXPIRED
                         nativeCache.remove(placement)?.destroy()
                         requestNative(placement)
@@ -631,20 +562,10 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     if (!finishRequest(key, token)) return
                     if (epoch != generation || host.isDestroyed) return
-                    val domain = AdDiagnostics.classifyError(error.code)
+                    val domain = AdDelivery.classifyError(error.code)
                     placementStates[placement] = AdLifecycleState.FAILED
-                    AdDiagnosticStore.updatePlacement(placement) {
-                        it.copy(
-                            state = AdLifecycleState.FAILED.name,
-                            loadingDurationMs = elapsedNow() - startMs,
-                            errorCode = error.code,
-                            errorDomain = domain.name,
-                            errorMessage = error.message,
-                            retryCount = attempt
-                        )
-                    }
-                    AdDiagnostics.logLoadFailure(placement.format, placement.name, domain, error.code, error.message, attempt)
-                    if (AdDiagnostics.isRetryable(domain)) {
+
+                    if (AdDelivery.isRetryable(domain)) {
                         scheduleRetry(key, epoch) { requestNative(placement) }
                     } else {
                         nonRetryableKeys.add(key)
@@ -652,10 +573,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
 
                 override fun onAdImpression() {
-                    AdDiagnosticStore.updatePlacement(placement) {
-                        it.copy(actualDisplay = true, impressionRecorded = true)
-                    }
-                    AdDiagnostics.logImpression(appContext, placement.name, placement.format)
+                    AdDelivery.logImpression(appContext, placement.name, placement.format)
                 }
 
                 override fun onAdClicked() {
@@ -702,17 +620,16 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if ((failureCounts[key] ?: 0) > AdConfig.MAX_RETRY_ATTEMPTS || !pendingKeys.add(key)) return
 
         val epoch = generation
-        val startMs = elapsedNow()
-        val attempt = (failureCounts[key] ?: 0) + 1
+
         if (format == AdFormat.REWARDED && !isRewardActive) {
             _rewardedAdState.value = AdLifecycleState.LOADING
         }
-        AdDiagnostics.logRequestStart(format, format.name, attempt)
+
         val request = AdRequest.Builder().build()
 
         val token = armRequestTimeout(key, epoch) {
             scheduleRetry(key, epoch) { loadFullscreen(format) }
-            AdDiagnostics.logLoadFailure(format, format.name, AdFailureDomain.TIMEOUT, -1, "request_timeout", attempt)
+
             if (format == AdFormat.REWARDED && !isRewardActive) {
                 _rewardedAdState.value = AdLifecycleState.FAILED
             }
@@ -728,8 +645,8 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             when (ad) {
                 is AppOpenAd -> {
                     appOpenAd = ad
-                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
-                    ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "app_open", format, it) }
+
+                    ad.setOnPaidEventListener { AdDelivery.logPaidEvent(appContext, "app_open", format, it) }
                     if (!coldStartAttempted && !contentAlreadyVisible && canShowAutomaticFullscreen) {
                         coldStartAttempted = true
                         displayFullscreen(AdFormat.APP_OPEN)
@@ -737,19 +654,19 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
                 is InterstitialAd -> {
                     interstitialAd = ad
-                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
-                    ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "interstitial_nav", format, it) }
+
+                    ad.setOnPaidEventListener { AdDelivery.logPaidEvent(appContext, "interstitial_nav", format, it) }
                 }
                 is RewardedAd -> {
                     rewardedAd = ad
-                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
-                    ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "rewarded_ad", format, it) }
+
+                    ad.setOnPaidEventListener { AdDelivery.logPaidEvent(appContext, "rewarded_ad", format, it) }
                     updateRewardedObservableState()
                 }
                 is RewardedInterstitialAd -> {
                     rewardedInterstitialAd = ad
-                    AdDiagnostics.logLoadSuccess(format, format.name, elapsedNow() - startMs, ad.responseInfo)
-                    ad.setOnPaidEventListener { AdDiagnostics.logPaidEvent(appContext, "rewarded_interstitial", format, it) }
+
+                    ad.setOnPaidEventListener { AdDelivery.logPaidEvent(appContext, "rewarded_interstitial", format, it) }
                 }
             }
 
@@ -757,7 +674,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             expiryJobs[key]?.cancel()
             expiryJobs[key] = scope.launch {
                 delay(expiryMs)
-                AdDiagnostics.logInventoryExpired(format, format.name)
+
                 when (format) {
                     AdFormat.APP_OPEN -> if (appOpenAd === ad) { appOpenAd = null; loadFullscreen(format) }
                     AdFormat.INTERSTITIAL -> if (interstitialAd === ad) { interstitialAd = null; loadFullscreen(format) }
@@ -778,12 +695,12 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         fun onFailed(error: LoadAdError) {
             if (!finishRequest(key, token)) return
             if (epoch != generation || host.isDestroyed) return
-            val domain = AdDiagnostics.classifyError(error.code)
-            AdDiagnostics.logLoadFailure(format, format.name, domain, error.code, error.message, attempt)
+            val domain = AdDelivery.classifyError(error.code)
+
             if (format == AdFormat.REWARDED && !isRewardActive) {
                 _rewardedAdState.value = AdLifecycleState.FAILED
             }
-            if (AdDiagnostics.isRetryable(domain)) {
+            if (AdDelivery.isRetryable(domain)) {
                 scheduleRetry(key, epoch) { loadFullscreen(format) }
             } else {
                 nonRetryableKeys.add(key)
@@ -832,12 +749,6 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val now = elapsedNow()
         val counted = frequencyManager.recordMeaningfulTransition(now)
         val eligible = counted && eligibleBreak && frequencyManager.isInterstitialEligible(now)
-        AdDiagnostics.logNavigation(
-            count = frequencyManager.currentTransitionCount,
-            threshold = AdConfig.NAVIGATION_THRESHOLD,
-            eligible = eligible,
-            remainingCooldownMs = frequencyManager.remainingInterstitialCooldownMs(now)
-        )
         if (eligible && canShowAutomaticFullscreen) {
             displayFullscreen(AdFormat.INTERSTITIAL)
         }
@@ -873,7 +784,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         onCompleted: (Boolean) -> Unit = {}
     ) {
         if (!canShowUserInitiatedReward) {
-            AdDiagnostics.logRewardSuppressed(purpose, "sdk_not_ready_or_fullscreen_active")
+
             onCompleted(false)
             return
         }
@@ -900,14 +811,14 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val allowed = if (isUserReward) canShowUserInitiatedReward else canShowAutomaticFullscreen
 
         if (!inForeground || !allowed || host.isFinishing || host.isDestroyed || !coordinator.consentCanRequestAds.value) {
-            AdDiagnostics.logSuppressed(format, format.name, "eligibility_or_lifecycle_blocked")
+
             if (isUserReward) onRewardFlowFinished(false)
             return
         }
 
         val now = elapsedNow()
         if (!isUserReward && format == AdFormat.INTERSTITIAL && !frequencyManager.isInterstitialEligible(now)) {
-            AdDiagnostics.logSuppressed(format, format.name, "cooldown_or_threshold")
+
             return
         }
 
@@ -920,7 +831,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         }
 
         if (ad == null) {
-            AdDiagnostics.logSuppressed(format, format.name, "not_loaded")
+
             loadFullscreen(format)
             if (isUserReward) onRewardFlowFinished(false)
             return
@@ -931,7 +842,6 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         if (format == AdFormat.REWARDED) {
             _rewardedAdState.value = AdLifecycleState.SHOWING
         }
-        AdDiagnostics.logDisplayAttempt(format, format.name)
 
         var rewardEarned = false
 
@@ -939,7 +849,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             if (rewardEarned) return
             if (rewardRequestId != null && activeRewardRequestId != rewardRequestId) return
             rewardEarned = true
-            AdDiagnostics.logRewardEarned(rewardPurpose, rewardRequestId ?: "direct")
+
             when (rewardPurpose) {
                 RewardPurpose.AD_FREE_30_MINUTES -> {
                     rewardUntilMs = rewardStore.grantAdFreeReward()
@@ -979,8 +889,8 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                     nowMs = shownAt
                 )
                 suppressNextAppOpen = true
-                AdDiagnostics.logActualDisplay(format, format.name)
-                AdDiagnostics.logImpression(appContext, format.name.lowercase(), format)
+
+                AdDelivery.logImpression(appContext, format.name.lowercase(), format)
             }
 
             override fun onAdClicked() {
@@ -988,13 +898,12 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             }
 
             override fun onAdDismissedFullScreenContent() {
-                AdDiagnostics.logDismissal(format, format.name)
+
                 finishFullscreen(wasFailure = false)
             }
 
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                val domain = AdDiagnostics.classifyError(error.code)
-                AdDiagnostics.logDisplayFailure(format, domain, error.code, error.message)
+
                 finishFullscreen(wasFailure = true)
             }
         }
@@ -1020,7 +929,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 else -> finishFullscreen(wasFailure = true)
             }
         } catch (e: RuntimeException) {
-            AdDiagnostics.logDisplayFailure(format, AdFailureDomain.INVALID_ACTIVITY, -1, e.message ?: "runtime_error")
+
             finishFullscreen(wasFailure = true)
         }
     }

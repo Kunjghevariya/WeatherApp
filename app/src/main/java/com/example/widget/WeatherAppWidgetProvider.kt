@@ -13,7 +13,6 @@ import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
-import com.example.ads.AdDiagnostics
 import com.example.data.repository.WeatherFetchResult
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -337,9 +336,6 @@ object WidgetManager {
             }
             val myProvider = ComponentName(context, providerClass)
             val supported = appWidgetManager?.isRequestPinAppWidgetSupported == true
-            val themeName = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString("widget_theme", "frosted") ?: "frosted"
-            AdDiagnostics.logWidgetPinRequest(themeName, formFactorIndex, supported)
 
             if (supported && appWidgetManager != null) {
                 val appCtx = context.applicationContext
@@ -350,7 +346,6 @@ object WidgetManager {
                             appCtx.unregisterReceiver(this)
                         } catch (_: Exception) {
                         }
-                        AdDiagnostics.logWidgetPinConfirmed(themeName, formFactorIndex)
                         onPinConfirmed?.invoke()
                     }
                 }
