@@ -275,12 +275,12 @@ fun TimelineScreen(
                             val chipBg = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg
                             val chipFg = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = chipBg,
                                 border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                                 modifier = Modifier
                                     .heightIn(min = 36.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { selectedMetric = metric }
                             ) {
                                 Text(
@@ -402,6 +402,7 @@ fun TimelineScreen(
             }
 
             // 24-Hour List Header
+            item(key = "ads_BANNER") { com.example.ads.Placement(com.example.ads.Format.BANNER) }
             item(key = "hourly_list_header") {
                 Text(
                     text = "Hourly breakdown",

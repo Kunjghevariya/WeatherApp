@@ -78,6 +78,8 @@ class WeatherRepository(
                         timezoneId = timezoneId
                     )
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 // fall through to network fetch
             }
@@ -141,6 +143,8 @@ class WeatherRepository(
                     )
                 }
             }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             // Network failed - fallback to cache if available
         }
@@ -152,6 +156,8 @@ class WeatherRepository(
                 if (parsed != null) {
                     val cachedMetadata = try {
                         forecastDao.getForecastMetadataOnce(locationKey)
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
                     } catch (_: Exception) { null }
 
                     val cachedAlerts = if (cachedMetadata?.alertType == "severe") {
@@ -188,6 +194,8 @@ class WeatherRepository(
                         isOffline = true
                     )
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 // fall through
             }
@@ -209,6 +217,8 @@ class WeatherRepository(
                     source = "Open-Meteo Air Quality (CAMS / NOAA)"
                 )
             }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             AirQualityData.unavailable(
                 message = "Air quality observations unavailable while offline.",
@@ -245,6 +255,8 @@ class WeatherRepository(
                         )
                     }
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 // ignore
             }
@@ -308,6 +320,8 @@ class WeatherRepository(
             val hourlyEntities = hourlyList.mapIndexed { idx, pt ->
                 val epochMs = try {
                     isoDateParser.parse(pt.timeIso)?.time ?: (lastFetched + idx * 3600_000L)
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
                 } catch (_: Exception) {
                     lastFetched + idx * 3600_000L
                 }
@@ -332,11 +346,16 @@ class WeatherRepository(
             }
 
             forecastDao.saveForecast(metadataEntity, hourlyEntities)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             // Non-critical local persistence failure
         }
 
-        val airQuality = fetchAirQualitySafely(lat, lon)
+        val airQuality = if (isOffline) AirQualityData.unavailable(
+            message = "Air quality observations unavailable while offline.",
+            source = "Open-Meteo Air Quality (CAMS / NOAA)"
+        ) else fetchAirQualitySafely(lat, lon)
         val astronomy = WeatherAnalyticsCalculator.calculateAstronomy(lat, lon, timezoneId)
         val wardrobe = WeatherAnalyticsCalculator.calculateWardrobe(current, rainWindow, hourlyList, UserSettings())
         val windDynamics = WeatherAnalyticsCalculator.calculateWindDynamics(current, hourlyList)
@@ -428,6 +447,8 @@ class WeatherRepository(
                 timeZone = TimeZone.getTimeZone("UTC")
             }
             parser.parse(isoTime)?.time
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             null
         }
@@ -554,6 +575,8 @@ class WeatherRepository(
                     val key = dayKeyFormat.format(d)
                     groupedByDate.getOrPut(key) { mutableListOf() }.add(item)
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (_: Exception) {}
         }
 
@@ -676,6 +699,8 @@ class WeatherRepository(
                 else -> hour24 in 6..20
             }
             Pair(label, isDay)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             Pair("--", true)
         }

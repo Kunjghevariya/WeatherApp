@@ -253,7 +253,7 @@ fun SettingsDialog(
                 onCheckedChange = { onSettingsChanged(settings.copy(severeAlertsEnabled = it)) }
             )
 
-            OutlinedButton(
+            if (com.example.BuildConfig.DEBUG) OutlinedButton(
                 onClick = { onSendTestNotification("daily") },
                 border = BorderStroke(1.dp, tokens.cardBorder),
                 shape = RoundedCornerShape(12.dp),

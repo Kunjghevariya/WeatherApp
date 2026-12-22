@@ -112,6 +112,7 @@ fun PlannerScreen(
         } else emptyList()
     }
 
+    val ads = com.example.ads.LocalAds.current
     val currentRec = recommendations.firstOrNull { it.activity == uiState.selectedActivity }
         ?: recommendations.firstOrNull()
 
@@ -471,6 +472,7 @@ fun PlannerScreen(
 
         // All Activities Summary
         if (recommendations.size > 1) {
+            item(key = "ads_VIDEO") { com.example.ads.Placement(com.example.ads.Format.VIDEO) }
             item(key = "all_activities_summary") {
                 AtmosphericCard {
                     CardSectionHeader(
@@ -551,7 +553,10 @@ fun PlannerScreen(
                             )
                         }
                         TextButton(
-                            onClick = { viewModel.updateSettings(effectiveSettings) },
+                            onClick = {
+                                viewModel.updateSettings(effectiveSettings)
+                                ads?.finishPlanning()
+                            },
                             modifier = Modifier.testTag("save_preferences_button")
                         ) {
                             Text("Save", color = tokens.accent, fontWeight = FontWeight.SemiBold)

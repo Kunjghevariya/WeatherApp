@@ -62,11 +62,11 @@ enum class MainTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    TODAY("Today", Icons.Outlined.WbSunny, Icons.Outlined.WbSunny),
-    TIMELINE("Forecast", Icons.Outlined.Schedule, Icons.Outlined.Schedule),
-    PLAN("Plan", Icons.AutoMirrored.Outlined.DirectionsRun, Icons.AutoMirrored.Outlined.DirectionsRun),
-    PLACES("Places", Icons.Outlined.LocationOn, Icons.Outlined.LocationOn),
-    YOU("You", Icons.Outlined.Person, Icons.Outlined.Person)
+    TODAY("Today", Icons.Filled.WbSunny, Icons.Outlined.WbSunny),
+    TIMELINE("Forecast", Icons.Filled.Schedule, Icons.Outlined.Schedule),
+    PLAN("Plan", Icons.AutoMirrored.Filled.DirectionsRun, Icons.AutoMirrored.Outlined.DirectionsRun),
+    PLACES("Places", Icons.Filled.LocationOn, Icons.Outlined.LocationOn),
+    YOU("You", Icons.Filled.Person, Icons.Outlined.Person)
 }
 
 @Composable
@@ -153,6 +153,15 @@ fun MainScreen(
     var scrollToTopSignal by remember { mutableIntStateOf(0) }
 
     val tokens = WeatherFlowThemeTokens.colors
+    val ads = com.example.ads.LocalAds.current
+    androidx.compose.runtime.SideEffect {
+        ads?.safe = !isSettingsOpen && !isTrustCenterOpen && !isWidgetsHubOpen &&
+            !uiState.isCustomizingHome && !uiState.isPreviewingForecast &&
+            !uiState.isLoading && !uiState.isOffline && uiState.weatherData != null &&
+            uiState.activeAlerts.isEmpty() && currentTab != MainTab.PLACES
+        if (ads != null && !ads.safe && ads.offer) ads.dismiss()
+    }
+    if (ads != null) com.example.ads.BonusDialog(ads)
 
     LaunchedEffect(currentTab, isWidgetsHubOpen, isTrustCenterOpen, isSettingsOpen) {
         val targetIntensity = when {
@@ -183,10 +192,10 @@ fun MainScreen(
         bottomBar = {
             if (!isWidgetsHubOpen && !isTrustCenterOpen) {
                 NavigationBar(
-                    containerColor = tokens.navBarSurface,
+                    containerColor = tokens.navBarSurface.copy(alpha = 1f),
+                    windowInsets = WindowInsets.navigationBars,
                     tonalElevation = 0.dp,
                     modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.navigationBars)
                         .testTag("bottom_navigation_bar")
                         .testTag("main_bottom_nav_bar")
                 ) {
@@ -198,6 +207,9 @@ fun MainScreen(
                                 if (currentTab == tab) {
                                     scrollToTopSignal++
                                 } else {
+                                    ads?.changed()
+                                    if ((currentTab == MainTab.PLAN || currentTab == MainTab.TIMELINE) &&
+                                        tab == MainTab.TODAY) ads?.finishPlanning()
                                     currentTab = tab
                                     onTabSelected(tab)
                                 }
@@ -219,7 +231,7 @@ fun MainScreen(
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = tokens.navSelectedContent,
-                                indicatorColor = tokens.navSelectedIndicator,
+                                indicatorColor = Color.Transparent,
                                 selectedTextColor = tokens.navSelectedContent,
                                 unselectedIconColor = tokens.navUnselectedContent,
                                 unselectedTextColor = tokens.navUnselectedContent
@@ -239,7 +251,13 @@ fun MainScreen(
                 WidgetsHubScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = { isWidgetsHubOpen = false },
+                    onBack = {
+                        isWidgetsHubOpen = false
+                        if (uiState.activeAlerts.isEmpty() && !uiState.isOffline && !uiState.isPreviewingForecast) {
+                            ads?.safe = true
+                            ads?.widgetDone()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -262,6 +280,7 @@ fun MainScreen(
                     viewModel = viewModel,
                     scrollToTopSignal = scrollToTopSignal,
                     onNavigateToTab = { tab ->
+                        if (currentTab != tab) ads?.changed()
                         currentTab = tab
                         onTabSelected(tab)
                     },

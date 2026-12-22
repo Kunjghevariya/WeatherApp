@@ -43,13 +43,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
+        val ads = com.example.ads.WeatherAds(this)
         setContent {
+            var permissionPending by remember { mutableStateOf(false) }
             val uiState by weatherViewModel.uiState.collectAsStateWithLifecycle()
             var skyIntensity by remember { mutableStateOf(SkyIntensity.IMMERSIVE) }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
-            ) { _ -> }
+            ) { _ -> permissionPending = false }
 
             // Request notification permission contextually after onboarding when notifications are enabled
             LaunchedEffect(uiState.isOnboarding, uiState.userSettings.notificationsEnabled) {
@@ -62,16 +64,20 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
+                        permissionPending = true
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
 
-            val activePoint = uiState.activeForecastPoint
-            val targetTimeMillis = remember(activePoint?.epochMs, uiState.weatherData?.freshness?.lastFetchedEpochMs) {
-                val epoch = activePoint?.epochMs ?: 0L
-                if (epoch > 0L) epoch else System.currentTimeMillis()
+            LaunchedEffect(uiState.isOnboarding, permissionPending, uiState.weatherData != null, uiState.activeAlerts.isEmpty()) {
+                if (!uiState.isOnboarding && !permissionPending && uiState.weatherData != null && uiState.activeAlerts.isEmpty()) {
+                    kotlinx.coroutines.delay(400)
+                    if (!permissionPending) ads.start()
+                }
             }
+            val activePoint = uiState.activeForecastPoint
+            val targetTimeMillis = com.example.ui.forecastClock(activePoint?.epochMs)
 
             val city = uiState.currentCity
             val isDaytime = remember(
@@ -99,6 +105,12 @@ class MainActivity : ComponentActivity() {
                 "night" -> true
                 "system" -> systemDark
                 else -> !isDaytime
+            }
+
+            androidx.compose.runtime.SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightNavigationBars = !isDarkTheme && uiState.userSettings.cardStyle != "oled"
+                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
 
             WeatherFlowTheme(
@@ -142,12 +154,14 @@ class MainActivity : ComponentActivity() {
                             viewModel = weatherViewModel
                         )
                     } else {
+                        androidx.compose.runtime.CompositionLocalProvider(com.example.ads.LocalAds provides ads) {
                         MainScreen(
                             uiState = uiState,
                             viewModel = weatherViewModel,
                             onSkyIntensityChanged = { skyIntensity = it },
                             modifier = Modifier.fillMaxSize()
                         )
+                        }
                     }
                 }
             }

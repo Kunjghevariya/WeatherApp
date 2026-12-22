@@ -174,12 +174,12 @@ fun YouScreen(
                     ).forEach { (mode, label) ->
                         val isSelected = userSettings.themeMode == mode
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
                             border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { viewModel.setThemeMode(mode) }
                         ) {
                             Box(
@@ -215,12 +215,12 @@ fun YouScreen(
                     listOf("C" to "Celsius (°C)", "F" to "Fahrenheit (°F)").forEach { (unit, label) ->
                         val isSelected = userSettings.tempUnit == unit
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
                             border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { viewModel.setTemperatureUnit(unit) }
                         ) {
                             Box(
@@ -336,6 +336,7 @@ fun YouScreen(
         }
 
         // Data, Sources & Privacy
+        item(key = "ads_choices") { com.example.ads.AdChoicesRow() }
         item(key = "you_sources_privacy") {
             AtmosphericCard {
                 CardSectionHeader(
@@ -346,7 +347,7 @@ fun YouScreen(
                 NavigationRowItem(
                     icon = Icons.Default.VerifiedUser,
                     title = "Data & trust center",
-                    subtitle = "Providers, cache status, licenses, and alert testing",
+                    subtitle = "Providers, cache status and licenses",
                     onClick = onNavigateToTrustCenter
                 )
                 HorizontalDivider(color = tokens.divider)
@@ -368,7 +369,7 @@ fun YouScreen(
                 Text(
                     "WeatherFlow (v1.0.2)\n\n" +
                         "Weather forecasts are provided by MET Norway (CC BY 4.0) and air quality observations by Open-Meteo. " +
-                        "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally on your device."
+                        "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally. Google AdMob may process identifiers, IP address and ad interactions to deliver and measure ads."
                 )
             },
             confirmButton = {
@@ -392,13 +393,13 @@ private fun NavigationRowItem(
     val mod = if (testTag != null) {
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     } else {
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
     }
 

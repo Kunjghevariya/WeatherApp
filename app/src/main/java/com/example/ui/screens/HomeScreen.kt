@@ -145,10 +145,7 @@ fun HomeScreen(
     }
 
     val previewPoint = if (uiState.isPreviewingForecast) uiState.activeForecastPoint else null
-    val targetTimeMillis = remember(previewPoint?.epochMs) {
-        val epoch = previewPoint?.epochMs ?: 0L
-        if (epoch > 0L) epoch else System.currentTimeMillis()
-    }
+    val targetTimeMillis = com.example.ui.forecastClock(previewPoint?.epochMs)
 
     val solarState = remember(
         uiState.currentCity.latitude,
@@ -302,7 +299,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = spacing.minTouchTarget)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { onNavigateToPlaces() }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                             .testTag("current_city_header_button"),
@@ -679,7 +676,7 @@ fun HomeScreen(
                             val bg = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg
                             val fg = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = bg,
                                 border = BorderStroke(
                                     1.dp,
@@ -687,7 +684,7 @@ fun HomeScreen(
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = 38.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { selectedFilter = filter }
                                     .testTag("filter_chip_${filter.name.lowercase()}")
                             ) {
@@ -760,6 +757,7 @@ fun HomeScreen(
                                     )
                                 }
                                 if (smartInsights.isNotEmpty() && selectedFilter == WeatherCategoryFilter.OVERVIEW) {
+                                    item(key = "ads_NATIVE") { com.example.ads.Placement(com.example.ads.Format.NATIVE) }
                                     item(key = "smart_highlights") {
                                         SmartHighlightsCard(
                                             insights = smartInsights,

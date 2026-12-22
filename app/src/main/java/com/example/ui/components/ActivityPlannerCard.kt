@@ -90,12 +90,12 @@ fun ActivitySelectorRow(
             val chipFg = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent
 
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = chipBg,
                 border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                 modifier = Modifier
                     .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable { onActivitySelected(act) }
                     .testTag("$testTagPrefix${act.name.lowercase()}")
             ) {

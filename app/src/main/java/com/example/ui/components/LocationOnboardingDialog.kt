@@ -238,7 +238,7 @@ fun LocationOnboardingDialog(
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.16f),
+                        containerColor = Color.Black.copy(alpha = 0.58f),
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -253,9 +253,10 @@ fun LocationOnboardingDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Your saved places stay on your device. Approximate coordinates are used to fetch weather.",
+                    text = "Saved places stay on this device. We send coordinates to weather providers.",
+                    modifier = Modifier.background(RefDayCardSurface, RoundedCornerShape(6.dp)).padding(8.dp),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = tokens.heroTextSecondary,
+                        color = RefDayCardText,
                         textAlign = TextAlign.Center
                     )
                 )

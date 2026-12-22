@@ -136,7 +136,7 @@ fun TrustCenterScreen(
                         style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
                     )
 
-                    OutlinedButton(
+                    if (com.example.BuildConfig.DEBUG) OutlinedButton(
                         onClick = { viewModel.toggleDemoAlert() },
                         border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
