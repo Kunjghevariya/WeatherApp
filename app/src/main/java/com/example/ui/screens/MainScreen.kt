@@ -161,11 +161,13 @@ fun MainScreen(
     val tokens = WeatherFlowThemeTokens.colors
     val ads = com.example.ads.LocalAds.current
     androidx.compose.runtime.SideEffect {
-        ads?.safe = !isSettingsOpen && !isTrustCenterOpen && !isWidgetsHubOpen &&
+        val baseSafe = !isSettingsOpen && !isTrustCenterOpen &&
             !uiState.isCustomizingHome && !uiState.isPreviewingForecast &&
             !uiState.isLoading && !uiState.isOffline && uiState.weatherData != null &&
             uiState.activeAlerts.isEmpty()
-        if (ads != null && !ads.safe && ads.offer) ads.dismiss()
+        ads?.inlineSafe = baseSafe
+        ads?.automaticFullscreenSafe = baseSafe && !isWidgetsHubOpen && currentTab != MainTab.PLACES
+        if (ads != null && !ads.automaticFullscreenSafe && ads.offer) ads.dismissBonusOffer()
     }
     if (ads != null) com.example.ads.BonusDialog(ads)
 
@@ -220,7 +222,10 @@ fun MainScreen(
                                     } else {
                                         currentTab = tab
                                         onTabSelected(tab)
-                                        ads?.onNavigationTransition(eligibleBreak = (tab != MainTab.PLACES))
+                                        ads?.onNavigationTransition(
+                                            eligibleBreak = (tab != MainTab.PLACES),
+                                            destinationHint = tab.name
+                                        )
                                     }
                                 },
                                 icon = {
@@ -266,13 +271,7 @@ fun MainScreen(
                 WidgetsHubScreen(
                     uiState = uiState,
                     viewModel = viewModel,
-                    onBack = {
-                        isWidgetsHubOpen = false
-                        if (uiState.activeAlerts.isEmpty() && !uiState.isOffline && !uiState.isPreviewingForecast) {
-                            ads?.safe = true
-                            ads?.widgetDone()
-                        }
-                    },
+                    onBack = { isWidgetsHubOpen = false },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -299,7 +298,10 @@ fun MainScreen(
                         currentTab = tab
                         onTabSelected(tab)
                         if (changed) {
-                            ads?.onNavigationTransition(eligibleBreak = (tab != MainTab.PLACES))
+                            ads?.onNavigationTransition(
+                                eligibleBreak = (tab != MainTab.PLACES),
+                                destinationHint = tab.name
+                            )
                         }
                     },
                     onOpenSettings = { isSettingsOpen = true },

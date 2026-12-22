@@ -13,38 +13,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.theme.WeatherFlowThemeTokens
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.nativead.AdChoicesView
 import com.google.android.gms.ads.nativead.MediaView
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 
 /**
- * Renders a consent-gated, theme-aware ad placement.
- * - Adaptive Banners own an independent AdView per mounted placement (no reparenting bugs).
+ * Renders a consent-gated, theme-aware inline ad placement.
+ * - Adaptive Banners attach preloaded placement-scoped AdViews immediately with zero delay.
  * - Native placements bind to per-placement NativeAd instances with AdChoices & MediaView.
  */
 @Composable
@@ -53,7 +39,7 @@ fun Placement(
     modifier: Modifier = Modifier
 ) {
     val ads = LocalAds.current ?: return
-    if (!ads.isSafeForAds || !ads.canRequestAds) return
+    if (!ads.canShowInlineAds) return
 
     when (placement.format) {
         AdFormat.ADAPTIVE_BANNER -> AdaptiveBannerPlacement(placement = placement, ads = ads, modifier = modifier)
@@ -68,70 +54,33 @@ private fun AdaptiveBannerPlacement(
     ads: WeatherAds,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var isLoaded by remember(placement) { mutableStateOf(false) }
+    // Observe placement state so recomposition happens immediately when preloaded banner transitions to READY
+    val state = ads.placementState(placement)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isLoaded) Modifier.padding(vertical = 6.dp) else Modifier.height(0.dp)),
+            .then(if (state == AdLifecycleState.READY) Modifier.padding(vertical = 6.dp) else Modifier.height(0.dp)),
         contentAlignment = Alignment.Center
     ) {
         val widthDp = maxWidth.value.toInt().coerceAtLeast(300)
-        val adSize = remember(widthDp) {
-            AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
-        }
+        val adView = ads.bannerFor(placement, widthDp)
 
-        val adView = remember(placement, adSize) {
-            AdView(context).apply {
-                adUnitId = placement.format.unitId
-                setAdSize(adSize)
-                setOnPaidEventListener { adValue ->
-                    AdDiagnostics.logPaidEvent(context, placement.name, placement.format, adValue)
-                }
-                adListener = object : AdListener() {
-                    override fun onAdLoaded() {
-                        isLoaded = true
-                    }
-
-                    override fun onAdFailedToLoad(error: LoadAdError) {
-                        isLoaded = false
-                        AdDiagnostics.logLoadFailure(placement.format, placement.name, error.code, error.message)
-                    }
-
-                    override fun onAdImpression() {
-                        AdDiagnostics.logImpression(context, placement.name, placement.format)
-                    }
-
-                    override fun onAdClicked() {
-                        ads.suppressNextWarmOpen()
-                    }
-                }
-                loadAd(AdRequest.Builder().build())
-            }
-        }
-
-        DisposableEffect(lifecycleOwner, adView) {
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> adView.resume()
-                    Lifecycle.Event.ON_PAUSE -> adView.pause()
-                    else -> Unit
+        if (adView != null && state == AdLifecycleState.READY) {
+            DisposableEffect(adView) {
+                onDispose {
+                    // Detach from parent without destroying preloaded inventory owned by WeatherAds
+                    (adView.parent as? ViewGroup)?.removeView(adView)
                 }
             }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-                (adView.parent as? ViewGroup)?.removeView(adView)
-                adView.destroy()
-            }
+            AndroidView(
+                factory = {
+                    (adView.parent as? ViewGroup)?.removeView(adView)
+                    adView
+                },
+                update = {}
+            )
         }
-
-        AndroidView(
-            factory = { adView },
-            update = {}
-        )
     }
 }
 
@@ -141,7 +90,11 @@ private fun NativeAdPlacement(
     ads: WeatherAds,
     modifier: Modifier = Modifier
 ) {
+    // Observe placement state so native card appears immediately upon proactive preload completion
+    val state = ads.placementState(placement)
     val ad: NativeAd = ads.nativeFor(placement) ?: return
+    if (state != AdLifecycleState.READY) return
+
     val tokens = WeatherFlowThemeTokens.colors
     val cardColor = tokens.cardSurface.copy(alpha = 0.96f).toArgb()
     val borderColor = tokens.cardBorder.toArgb()
@@ -184,7 +137,14 @@ private fun NativeAdPlacement(
                             setTextColor(accentColor)
                             setPadding(dp(6), dp(2), dp(6), dp(2))
                             background = GradientDrawable().apply {
-                                setColor(android.graphics.Color.argb(28, android.graphics.Color.red(accentColor), android.graphics.Color.green(accentColor), android.graphics.Color.blue(accentColor)))
+                                setColor(
+                                    android.graphics.Color.argb(
+                                        28,
+                                        android.graphics.Color.red(accentColor),
+                                        android.graphics.Color.green(accentColor),
+                                        android.graphics.Color.blue(accentColor)
+                                    )
+                                )
                                 cornerRadius = dp(4).toFloat()
                             }
                         }
@@ -270,7 +230,6 @@ private fun NativeAdPlacement(
                         root
                     },
                     onRelease = { nativeAdView ->
-                        // Unbind view without destroying the cached NativeAd (owned by WeatherAds)
                         nativeAdView.mediaView = null
                         nativeAdView.iconView = null
                         nativeAdView.headlineView = null
@@ -289,22 +248,10 @@ private fun NativeAdPlacement(
 @Composable
 fun AdChoicesRow() {
     val ads = LocalAds.current ?: return
-    val tokens = WeatherFlowThemeTokens.colors
-    Column {
-        if (ads.privacy) {
+    if (ads.privacy) {
+        Column {
             TextButton(onClick = ads::options) {
                 Text("Ad privacy options")
-            }
-        }
-        if (ads.isRewardActive) {
-            Text(
-                text = "Ad-free reward active: ${ads.rewardRemainingMinutes} min remaining",
-                style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        } else if (ads.canReward) {
-            TextButton(onClick = ads::watch) {
-                Text("Watch an ad for 30 minutes without ads")
             }
         }
     }
@@ -312,18 +259,18 @@ fun AdChoicesRow() {
 
 @Composable
 fun BonusDialog(ads: WeatherAds) {
-    if (ads.offer && ads.safe) {
+    if (ads.offer && ads.canShowAutomaticFullscreen) {
         AlertDialog(
-            onDismissRequest = ads::dismiss,
+            onDismissRequest = ads::dismissBonusOffer,
             title = { Text("Take a 30-minute ad break?") },
             text = {
-                Text("Watch one short ad to hide ads across WeatherFlow for 30 minutes. Your widget settings are saved either way.")
+                Text("Watch one short ad to enjoy WeatherFlow without ads for 30 minutes. Your dashboard customization is already saved.")
             },
             confirmButton = {
-                TextButton(onClick = ads::watch) { Text("Watch ad") }
+                TextButton(onClick = ads::watchBonusOffer) { Text("Watch ad") }
             },
             dismissButton = {
-                TextButton(onClick = ads::dismiss) { Text("Skip") }
+                TextButton(onClick = ads::dismissBonusOffer) { Text("No thanks") }
             }
         )
     }

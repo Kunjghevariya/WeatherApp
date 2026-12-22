@@ -3,7 +3,9 @@ package com.example.ads
 import android.content.Context
 
 /**
- * Persists earned ad-free reward expiration across app restarts.
+ * Persists earned rewards separately by purpose:
+ * - AD_FREE_30_MINUTES: timed suppression across app restarts
+ * - PREMIUM_WIDGET_APPEARANCE: unlocked premium widget themes ("aurora", "cyber")
  */
 class AdRewardStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("weather_ad_breaks", Context.MODE_PRIVATE)
@@ -18,7 +20,7 @@ class AdRewardStore(context: Context) {
         return (getUntilEpochMs() - nowEpochMs).coerceAtLeast(0L)
     }
 
-    fun grantReward(
+    fun grantAdFreeReward(
         durationMs: Long = AdConfig.REWARD_DURATION_MS,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Long {
@@ -27,11 +29,38 @@ class AdRewardStore(context: Context) {
         return until
     }
 
+    // Backward-compatible alias
+    fun grantReward(
+        durationMs: Long = AdConfig.REWARD_DURATION_MS,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Long = grantAdFreeReward(durationMs, nowEpochMs)
+
+    fun getUnlockedWidgetThemes(): Set<String> {
+        return prefs.getStringSet(KEY_UNLOCKED_THEMES, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun isWidgetThemeUnlocked(themeName: String): Boolean {
+        val normalized = themeName.lowercase()
+        if (normalized == "frosted" || normalized == "oled" || normalized == "obsidian") return true
+        return getUnlockedWidgetThemes().contains(normalized)
+    }
+
+    fun unlockWidgetTheme(themeName: String): Set<String> {
+        val normalized = themeName.lowercase()
+        val updated = getUnlockedWidgetThemes().toMutableSet().apply { add(normalized) }
+        prefs.edit().putStringSet(KEY_UNLOCKED_THEMES, updated).apply()
+        return updated
+    }
+
     fun clear() {
-        prefs.edit().remove(KEY_UNTIL).apply()
+        prefs.edit()
+            .remove(KEY_UNTIL)
+            .remove(KEY_UNLOCKED_THEMES)
+            .apply()
     }
 
     companion object {
         private const val KEY_UNTIL = "until"
+        private const val KEY_UNLOCKED_THEMES = "unlocked_widget_themes"
     }
 }

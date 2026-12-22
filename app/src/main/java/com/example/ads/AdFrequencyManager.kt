@@ -2,7 +2,7 @@ package com.example.ads
 
 /**
  * Pure-Kotlin frequency, cooldown, and debounce coordinator for fullscreen ads.
- * Independently unit-testable without Android dependencies.
+ * Separates automatic fullscreen cooldowns from user-initiated rewarded ads.
  */
 class AdFrequencyManager(
     private val navigationThreshold: Int = AdConfig.NAVIGATION_THRESHOLD,
@@ -27,20 +27,29 @@ class AdFrequencyManager(
         return true
     }
 
+    fun remainingInterstitialCooldownMs(nowMs: Long): Long {
+        val interRem = (interstitialCooldownMs - (nowMs - lastInterstitialAtMs)).coerceAtLeast(0L)
+        val globalRem = (globalFullscreenCooldownMs - (nowMs - lastAnyFullscreenAtMs)).coerceAtLeast(0L)
+        return maxOf(interRem, globalRem)
+    }
+
+    fun remainingGlobalCooldownMs(nowMs: Long): Long {
+        return (globalFullscreenCooldownMs - (nowMs - lastAnyFullscreenAtMs)).coerceAtLeast(0L)
+    }
+
     fun isInterstitialEligible(nowMs: Long): Boolean {
         return transitionCount >= navigationThreshold &&
-            (nowMs - lastInterstitialAtMs >= interstitialCooldownMs) &&
-            (nowMs - lastAnyFullscreenAtMs >= globalFullscreenCooldownMs)
+            remainingInterstitialCooldownMs(nowMs) == 0L
     }
 
     fun canShowAppOpen(backgroundedAtMs: Long, nowMs: Long): Boolean {
         if (backgroundedAtMs <= 0L) return false
         return (nowMs - backgroundedAtMs >= warmReturnThresholdMs) &&
-            (nowMs - lastAnyFullscreenAtMs >= globalFullscreenCooldownMs)
+            remainingGlobalCooldownMs(nowMs) == 0L
     }
 
     fun canShowRewardedInterstitial(nowMs: Long): Boolean {
-        return nowMs - lastAnyFullscreenAtMs >= globalFullscreenCooldownMs
+        return remainingGlobalCooldownMs(nowMs) == 0L
     }
 
     fun recordFullscreenShown(isInterstitial: Boolean, nowMs: Long) {

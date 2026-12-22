@@ -564,7 +564,7 @@ fun PlannerScreen(
                         TextButton(
                             onClick = {
                                 viewModel.updateSettings(effectiveSettings)
-                                ads?.finishPlanning()
+                                ads?.onNavigationTransition(eligibleBreak = true)
                             },
                             modifier = Modifier.testTag("save_preferences_button")
                         ) {

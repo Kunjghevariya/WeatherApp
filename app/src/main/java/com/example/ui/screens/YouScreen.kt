@@ -54,6 +54,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ads.AdLifecycleState
+import com.example.ads.LocalAds
+import com.example.ads.RewardPurpose
+import com.example.ads.components.RewardedAdCard
 import com.example.ui.WeatherUiState
 import com.example.ui.WeatherViewModel
 import com.example.ui.components.AtmosphericCard
@@ -75,6 +80,8 @@ fun YouScreen(
     val tokens = WeatherFlowThemeTokens.colors
     val spacing = WeatherFlowThemeTokens.spacing
     val userSettings = uiState.userSettings
+    val ads = LocalAds.current
+    val rewardedState = ads?.rewardedAdState?.collectAsStateWithLifecycle()?.value ?: AdLifecycleState.IDLE
 
     var isPrivacyDialogOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -151,6 +158,25 @@ fun YouScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Permanent Rewarded Ad Card (immediately after profile, before appearance)
+        if (ads != null) {
+            item(key = "you_rewarded_ad") {
+                LaunchedEffect(Unit) {
+                    if (rewardedState == AdLifecycleState.IDLE) {
+                        ads.preloadByPriority("YOU")
+                    }
+                }
+                RewardedAdCard(
+                    adState = rewardedState,
+                    remainingMinutes = ads.rewardRemainingMinutes,
+                    onWatchAdClick = {
+                        ads.requestRewardedAd(RewardPurpose.AD_FREE_30_MINUTES)
+                    },
+                    onRetryClick = { ads.retryRewardedAd() }
+                )
             }
         }
 

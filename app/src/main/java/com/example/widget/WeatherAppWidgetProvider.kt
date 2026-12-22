@@ -3,13 +3,17 @@ package com.example.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.ads.AdDiagnostics
 import com.example.data.repository.WeatherFetchResult
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,8 +44,12 @@ class WeatherAppWidgetProvider : AppWidgetProvider() {
             WidgetManager.updateAllWidgets(context, weather, cityName, tempUnit)
         }
 
-        fun requestPinWidget(context: Context, formFactorIndex: Int = 1): Boolean {
-            return WidgetManager.requestPinWidget(context, formFactorIndex)
+        fun requestPinWidget(
+            context: Context,
+            formFactorIndex: Int = 1,
+            onPinConfirmed: (() -> Unit)? = null
+        ): Boolean {
+            return WidgetManager.requestPinWidget(context, formFactorIndex, onPinConfirmed)
         }
     }
 }
@@ -307,7 +315,19 @@ object WidgetManager {
         updateAllWidgets(context)
     }
 
-    fun requestPinWidget(context: Context, formFactorIndex: Int): Boolean {
+    fun isPinSupported(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
+            return appWidgetManager?.isRequestPinAppWidgetSupported == true
+        }
+        return false
+    }
+
+    fun requestPinWidget(
+        context: Context,
+        formFactorIndex: Int,
+        onPinConfirmed: (() -> Unit)? = null
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val appWidgetManager = context.getSystemService(AppWidgetManager::class.java)
             val providerClass = when (formFactorIndex) {
@@ -316,16 +336,45 @@ object WidgetManager {
                 else -> WeatherAppWidgetProvider::class.java
             }
             val myProvider = ComponentName(context, providerClass)
+            val supported = appWidgetManager?.isRequestPinAppWidgetSupported == true
+            val themeName = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("widget_theme", "frosted") ?: "frosted"
+            AdDiagnostics.logWidgetPinRequest(themeName, formFactorIndex, supported)
 
-            if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                val pinnedWidgetCallbackIntent = Intent(context, providerClass)
+            if (supported && appWidgetManager != null) {
+                val appCtx = context.applicationContext
+                val action = "com.example.widget.ACTION_WIDGET_PINNED_${System.currentTimeMillis()}"
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: Intent?) {
+                        try {
+                            appCtx.unregisterReceiver(this)
+                        } catch (_: Exception) {
+                        }
+                        AdDiagnostics.logWidgetPinConfirmed(themeName, formFactorIndex)
+                        onPinConfirmed?.invoke()
+                    }
+                }
+                ContextCompat.registerReceiver(
+                    appCtx,
+                    receiver,
+                    IntentFilter(action),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                val pinnedWidgetCallbackIntent = Intent(action).setPackage(appCtx.packageName)
                 val successCallback = PendingIntent.getBroadcast(
-                    context,
-                    0,
+                    appCtx,
+                    formFactorIndex,
                     pinnedWidgetCallbackIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                return appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
+                val requested = appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
+                if (!requested) {
+                    try {
+                        appCtx.unregisterReceiver(receiver)
+                    } catch (_: Exception) {
+                    }
+                }
+                return requested
             }
         }
         return false
