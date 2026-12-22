@@ -96,8 +96,8 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
-  implementation("com.google.android.gms:play-services-ads:25.6.0")
-  implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+  implementation("com.google.android.gms:play-services-ads:24.3.0")
+  implementation("com.google.android.ump:user-messaging-platform:3.2.0")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.analytics)
