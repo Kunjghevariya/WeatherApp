@@ -180,9 +180,9 @@ class BreakPolicyTest {
     @Test
     fun independentDiagnosticsWorksWithoutAdManagerConsentOrInternet() {
         assertTrue(AdConfig.ENABLE_DIAGNOSTIC_TOOLS)
-        assertEquals("ADS-DIAGNOSTICS-V6", BuildConfig.QA_BUILD_ID)
-        assertEquals("1.0.3", BuildConfig.VERSION_NAME)
-        assertEquals(4, BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.QA_BUILD_ID == "WEATHERFLOW-V7-STANDARD" || BuildConfig.QA_BUILD_ID == "WEATHERFLOW-V7-INDEPENDENT")
+        assertEquals("1.0.4", BuildConfig.VERSION_NAME)
+        assertEquals(5, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val snapshot = AdDiagnosticStore.collectSnapshot(context, ads = null, localAdsAvailable = false)
@@ -192,9 +192,9 @@ class BreakPolicyTest {
         assertEquals(10, snapshot.placements.size)
 
         val report = snapshot.toFormattedReport()
-        assertTrue(report.contains("QA Build ID: ADS-DIAGNOSTICS-V6"))
-        assertTrue(report.contains("Version Name: 1.0.3"))
-        assertTrue(report.contains("Version Code: 4"))
+        assertTrue(report.contains("QA Build ID: ${BuildConfig.QA_BUILD_ID}"))
+        assertTrue(report.contains("Version Name: 1.0.4"))
+        assertTrue(report.contains("Version Code: 5"))
         assertTrue(report.contains("Manager Available: false"))
 
         composeRule.setContent {

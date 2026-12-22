@@ -166,6 +166,7 @@ object AdDiagnostics {
 
     fun logImpression(context: Context, placementId: String, format: AdFormat) {
         record(TAG_SHOW, "impression placement=$placementId format=${format.name}")
+        if (!BuildConfig.FIREBASE_ENABLED) return
         try {
             val bundle = Bundle().apply {
                 putString("ad_placement", placementId)
@@ -177,6 +178,7 @@ object AdDiagnostics {
     }
 
     fun logPaidEvent(context: Context, placementId: String, format: AdFormat, adValue: AdValue) {
+        if (!BuildConfig.FIREBASE_ENABLED) return
         try {
             val bundle = Bundle().apply {
                 putString("ad_placement", placementId)

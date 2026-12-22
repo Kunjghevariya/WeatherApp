@@ -23,13 +23,29 @@ android {
     applicationId = "com.osquareapps.weather"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
-    buildConfigField("String", "QA_BUILD_ID", "\"ADS-DIAGNOSTICS-V6\"")
+    versionCode = 5
+    versionName = "1.0.4"
     buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "true")
     buildConfigField("String", "GIT_COMMIT_SHA", "\"$gitCommitSha\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("standard") {
+      dimension = "distribution"
+      resValue("string", "app_name", "WeatherFlow")
+      buildConfigField("String", "QA_BUILD_ID", "\"WEATHERFLOW-V7-STANDARD\"")
+      buildConfigField("boolean", "FIREBASE_ENABLED", "true")
+    }
+    create("diagnostic") {
+      dimension = "distribution"
+      applicationIdSuffix = ".diagnosticv7"
+      resValue("string", "app_name", "WeatherFlow Diagnostic")
+      buildConfigField("String", "QA_BUILD_ID", "\"WEATHERFLOW-V7-INDEPENDENT\"")
+      buildConfigField("boolean", "FIREBASE_ENABLED", "false")
+    }
   }
 
   val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -83,6 +99,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -100,6 +117,12 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Disable Google Services JSON processing for the independent diagnostic flavor
+// (which uses applicationIdSuffix ".diagnosticv7" without modifying production google-services.json)
+tasks.matching { it.name.contains("Diagnostic") && it.name.endsWith("GoogleServices") }.configureEach {
+  enabled = false
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
