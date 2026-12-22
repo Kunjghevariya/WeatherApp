@@ -209,7 +209,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
 
             _uiState.update {
                 it.copy(
-                    currentCity = city,
                     isOnboarding = false
                 )
             }
@@ -280,7 +279,9 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     fun loadWeatherForCity(city: CityItem, forceRefresh: Boolean = false) {
         if (city.id == "unselected" || city.latitude == 0.0 && city.longitude == 0.0) return
 
-        val isSameCity = _uiState.value.currentCity.id == city.id
+        val prior = _uiState.value.currentCity
+        val isSameCity = prior.id == city.id && prior.latitude == city.latitude &&
+            prior.longitude == city.longitude && prior.timezoneId == city.timezoneId
         if (isSameCity && !forceRefresh && activeFetchJob?.isActive == true) {
             return
         }
@@ -291,6 +292,10 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     currentCity = city,
+                    weatherData = if (isSameCity) it.weatherData else null,
+                    activeAlerts = if (isSameCity) it.activeAlerts else emptyList(),
+                    isOffline = isSameCity && it.isOffline,
+                    offlineAgeLabel = if (isSameCity) it.offlineAgeLabel else "",
                     isLoading = !isSameCity || it.weatherData == null,
                     isRefreshing = isSameCity && it.weatherData != null,
                     errorMessage = null,
@@ -356,7 +361,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { current ->
                     val cached = current.weatherData
                     val ageText = cached?.cachedAgeLabel?.ifEmpty { cached.freshness.latencyOrAgeText }
-                        ?: "Cached snapshot"
+                        ?: ""
                     current.copy(
                         isLoading = false,
                         isRefreshing = false,
@@ -364,7 +369,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                         offlineAgeLabel = ageText,
                         forecastRevision = current.forecastRevision + 1,
                         measuredFetch = choice != null && forecastMetrics.activeChoice() == choice,
-                        errorMessage = "Unable to refresh forecast right now. Showing last saved snapshot if available."
+                        errorMessage = if (cached == null) "Forecast unavailable for this location. Try again."
+                            else "Unable to refresh. Showing the last saved forecast."
                     )
                 }
             }

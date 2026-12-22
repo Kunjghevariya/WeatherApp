@@ -145,10 +145,7 @@ fun HomeScreen(
     }
 
     val previewPoint = if (uiState.isPreviewingForecast) uiState.activeForecastPoint else null
-    val targetTimeMillis = remember(previewPoint?.epochMs) {
-        val epoch = previewPoint?.epochMs ?: 0L
-        if (epoch > 0L) epoch else System.currentTimeMillis()
-    }
+    val targetTimeMillis = com.example.ui.forecastClock(previewPoint?.epochMs)
 
     val solarState = remember(
         uiState.currentCity.latitude,
@@ -302,7 +299,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = spacing.minTouchTarget)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable { onNavigateToPlaces() }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                             .testTag("current_city_header_button"),
@@ -351,11 +348,11 @@ fun HomeScreen(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.Black.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.22f),
                             modifier = Modifier
                                 .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { viewModel.toggleTemperatureUnit() }
                                 .testTag("quick_temp_unit_toggle")
                         ) {
@@ -679,7 +676,7 @@ fun HomeScreen(
                             val bg = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg
                             val fg = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = bg,
                                 border = BorderStroke(
                                     1.dp,
@@ -687,7 +684,7 @@ fun HomeScreen(
                                 ),
                                 modifier = Modifier
                                     .heightIn(min = 38.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { selectedFilter = filter }
                                     .testTag("filter_chip_${filter.name.lowercase()}")
                             ) {
@@ -718,8 +715,27 @@ fun HomeScreen(
 
             // 6. Dynamic Dashboard Cards (respecting saved cardOrder & hiddenCards)
             if (weatherData != null && effectiveCurrent != null) {
-                userSettings.cardOrder.forEach { cardId ->
-                    if (!userSettings.hiddenCards.contains(cardId) && shouldShowCardForFilter(cardId, selectedFilter)) {
+                val visibleCards = userSettings.cardOrder.filter {
+                    !userSettings.hiddenCards.contains(it) && shouldShowCardForFilter(it, selectedFilter)
+                }
+                val primaryNativeAnchor = when {
+                    "daily" in visibleCards -> "daily"
+                    "hourly" in visibleCards -> "hourly"
+                    else -> null
+                }
+                val midBannerAnchor = when {
+                    "metrics" in visibleCards -> "metrics"
+                    "air_health" in visibleCards -> "air_health"
+                    else -> null
+                }
+                val lowerVideoAnchor = when {
+                    "wardrobe" in visibleCards -> "wardrobe"
+                    "sun_moon" in visibleCards -> "sun_moon"
+                    "wind_pressure" in visibleCards -> "wind_pressure"
+                    else -> null
+                }
+
+                visibleCards.forEach { cardId ->
                         when (cardId) {
                             "time_travel" -> if (weatherData.hourly.isNotEmpty()) {
                                 item(key = "card_time_travel") {
@@ -734,17 +750,24 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                            "hourly" -> item(key = "card_hourly") {
-                                HourlyTimelineCard(
-                                    hourlyList = weatherData.hourly,
-                                    selectedHourIndex = uiState.selectedTimeTravelHourIndex,
-                                    tempUnit = userSettings.tempUnit,
-                                    windUnit = userSettings.windUnit,
-                                    onHourSelected = { idx ->
-                                        viewModel.setTimeTravelHour(if (idx == 0) null else idx)
-                                    },
-                                    onViewFullForecast = onNavigateToForecast
-                                )
+                            "hourly" -> {
+                                item(key = "card_hourly") {
+                                    HourlyTimelineCard(
+                                        hourlyList = weatherData.hourly,
+                                        selectedHourIndex = uiState.selectedTimeTravelHourIndex,
+                                        tempUnit = userSettings.tempUnit,
+                                        windUnit = userSettings.windUnit,
+                                        onHourSelected = { idx ->
+                                            viewModel.setTimeTravelHour(if (idx == 0) null else idx)
+                                        },
+                                        onViewFullForecast = onNavigateToForecast
+                                    )
+                                }
+                                if (primaryNativeAnchor == "hourly" && visibleCards.size >= 2) {
+                                    item(key = "ads_TODAY_PRIMARY_NATIVE") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_PRIMARY_NATIVE)
+                                    }
+                                }
                             }
                             "rain_window" -> item(key = "card_rain_window") {
                                 RainWindowCard(
@@ -759,6 +782,11 @@ fun HomeScreen(
                                         tempUnit = userSettings.tempUnit
                                     )
                                 }
+                                if (primaryNativeAnchor == "daily" && visibleCards.size >= 2) {
+                                    item(key = "ads_TODAY_PRIMARY_NATIVE") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_PRIMARY_NATIVE)
+                                    }
+                                }
                                 if (smartInsights.isNotEmpty() && selectedFilter == WeatherCategoryFilter.OVERVIEW) {
                                     item(key = "smart_highlights") {
                                         SmartHighlightsCard(
@@ -768,12 +796,19 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            "metrics" -> item(key = "card_metrics") {
-                                MetricCardsGrid(
-                                    current = effectiveCurrent,
-                                    windUnit = userSettings.windUnit,
-                                    tempUnit = userSettings.tempUnit
-                                )
+                            "metrics" -> {
+                                item(key = "card_metrics") {
+                                    MetricCardsGrid(
+                                        current = effectiveCurrent,
+                                        windUnit = userSettings.windUnit,
+                                        tempUnit = userSettings.tempUnit
+                                    )
+                                }
+                                if (midBannerAnchor == "metrics" && visibleCards.size >= 4) {
+                                    item(key = "ads_TODAY_MID_BANNER") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_MID_BANNER)
+                                    }
+                                }
                             }
                             "air_health" -> if (weatherData.airQuality != null) {
                                 item(key = "card_air_health") {
@@ -786,6 +821,11 @@ fun HomeScreen(
                                             )
                                         }
                                     )
+                                }
+                                if (midBannerAnchor == "air_health" && visibleCards.size >= 4) {
+                                    item(key = "ads_TODAY_MID_BANNER") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_MID_BANNER)
+                                    }
                                 }
                             }
                             "activity" -> if (activityRecommendations.isNotEmpty()) {
@@ -802,10 +842,20 @@ fun HomeScreen(
                                 item(key = "card_wardrobe") {
                                     SmartWardrobeWidget(wardrobe = effectiveWardrobe)
                                 }
+                                if (lowerVideoAnchor == "wardrobe" && visibleCards.size >= 6) {
+                                    item(key = "ads_TODAY_LOWER_VIDEO") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_LOWER_VIDEO)
+                                    }
+                                }
                             }
                             "sun_moon" -> if (effectiveAstronomy != null) {
                                 item(key = "card_sun_moon") {
                                     SunMoonAstronomyWidget(astronomy = effectiveAstronomy)
+                                }
+                                if (lowerVideoAnchor == "sun_moon" && visibleCards.size >= 6) {
+                                    item(key = "ads_TODAY_LOWER_VIDEO") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_LOWER_VIDEO)
+                                    }
                                 }
                             }
                             "wind_pressure" -> if (effectiveWindDynamics != null) {
@@ -815,6 +865,11 @@ fun HomeScreen(
                                         windDynamics = effectiveWindDynamics,
                                         windUnit = userSettings.windUnit
                                     )
+                                }
+                                if (lowerVideoAnchor == "wind_pressure" && visibleCards.size >= 6) {
+                                    item(key = "ads_TODAY_LOWER_VIDEO") {
+                                        com.example.ads.Placement(com.example.ads.AdPlacementKey.TODAY_LOWER_VIDEO)
+                                    }
                                 }
                             }
                             "barometer" -> if (weatherData.barometerTrend != null) {
@@ -834,7 +889,6 @@ fun HomeScreen(
                                 )
                             }
                         }
-                    }
                 }
             }
 

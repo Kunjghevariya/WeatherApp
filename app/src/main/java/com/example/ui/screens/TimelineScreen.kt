@@ -275,12 +275,12 @@ fun TimelineScreen(
                             val chipBg = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg
                             val chipFg = if (isSelected) tokens.selectedChipContent else tokens.unselectedChipContent
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = chipBg,
                                 border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                                 modifier = Modifier
                                     .heightIn(min = 36.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { selectedMetric = metric }
                             ) {
                                 Text(
@@ -402,11 +402,14 @@ fun TimelineScreen(
             }
 
             // 24-Hour List Header
+            item(key = "ads_TIMELINE_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.TIMELINE_BANNER)
+            }
             item(key = "hourly_list_header") {
                 Text(
                     text = "Hourly breakdown",
                     style = MaterialTheme.typography.titleSmall.copy(
-                        color = tokens.textPrimary,
+                        color = tokens.heroTextPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 )
@@ -425,6 +428,9 @@ fun TimelineScreen(
                     windUnit = windUnit,
                     onClick = { viewModel.setTimeTravelHour(if (index == 0) null else index) }
                 )
+                if (index == 11 && hourlyList.size >= 16) {
+                    com.example.ads.Placement(com.example.ads.AdPlacementKey.TIMELINE_NATIVE)
+                }
             }
         }
     }

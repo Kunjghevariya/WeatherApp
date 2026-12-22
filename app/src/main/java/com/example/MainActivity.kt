@@ -40,16 +40,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
         )
 
+        val ads: com.example.ads.WeatherAds? = try {
+            com.example.ads.WeatherAds(this)
+        } catch (_: Exception) {
+            null
+        }
         setContent {
+            var permissionPending by remember { mutableStateOf(false) }
             val uiState by weatherViewModel.uiState.collectAsStateWithLifecycle()
             var skyIntensity by remember { mutableStateOf(SkyIntensity.IMMERSIVE) }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
-            ) { _ -> }
+            ) { _ -> permissionPending = false }
 
             // Request notification permission contextually after onboarding when notifications are enabled
             LaunchedEffect(uiState.isOnboarding, uiState.userSettings.notificationsEnabled) {
@@ -62,16 +71,25 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
+                        permissionPending = true
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
 
-            val activePoint = uiState.activeForecastPoint
-            val targetTimeMillis = remember(activePoint?.epochMs, uiState.weatherData?.freshness?.lastFetchedEpochMs) {
-                val epoch = activePoint?.epochMs ?: 0L
-                if (epoch > 0L) epoch else System.currentTimeMillis()
+            LaunchedEffect(uiState.isOnboarding, permissionPending) {
+                if (!uiState.isOnboarding && !permissionPending) {
+                    // Permission requests and UMP dialogs must never overlap.
+                    ads?.enableConsentForm()
+                }
             }
+            LaunchedEffect(uiState.weatherData != null) {
+                if (uiState.weatherData != null) {
+                    ads?.markContentVisible()
+                }
+            }
+            val activePoint = uiState.activeForecastPoint
+            val targetTimeMillis = com.example.ui.forecastClock(activePoint?.epochMs)
 
             val city = uiState.currentCity
             val isDaytime = remember(
@@ -99,6 +117,15 @@ class MainActivity : ComponentActivity() {
                 "night" -> true
                 "system" -> systemDark
                 else -> !isDaytime
+            }
+
+            androidx.compose.runtime.SideEffect {
+                val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = false
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme && uiState.userSettings.cardStyle != "oled"
+                if (Build.VERSION.SDK_INT >= 29) {
+                    window.isNavigationBarContrastEnforced = false
+                }
             }
 
             WeatherFlowTheme(
@@ -142,12 +169,14 @@ class MainActivity : ComponentActivity() {
                             viewModel = weatherViewModel
                         )
                     } else {
-                        MainScreen(
-                            uiState = uiState,
-                            viewModel = weatherViewModel,
-                            onSkyIntensityChanged = { skyIntensity = it },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        androidx.compose.runtime.CompositionLocalProvider(com.example.ads.LocalAds provides ads) {
+                            MainScreen(
+                                uiState = uiState,
+                                viewModel = weatherViewModel,
+                                onSkyIntensityChanged = { skyIntensity = it },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

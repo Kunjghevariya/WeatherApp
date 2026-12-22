@@ -141,21 +141,14 @@ fun StatusPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Text(
+        text = text,
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.30f))
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = color,
-                fontWeight = FontWeight.Medium
-            ),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-        )
-    }
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = if (WeatherFlowThemeTokens.colors.highContrast) WeatherFlowThemeTokens.colors.textPrimary else
+            androidx.compose.ui.graphics.lerp(WeatherFlowThemeTokens.colors.textPrimary, color, 0.30f)
+    )
 }
 
 @Composable

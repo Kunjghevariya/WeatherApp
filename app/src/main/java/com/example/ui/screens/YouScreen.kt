@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.ChevronRight
@@ -51,9 +53,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
+import com.example.ads.AdLifecycleState
+import com.example.ads.LocalAds
+import com.example.ads.RewardPurpose
+import com.example.ads.components.RewardedAdCard
 import com.example.ui.WeatherUiState
 import com.example.ui.WeatherViewModel
 import com.example.ui.components.AtmosphericCard
@@ -75,6 +88,8 @@ fun YouScreen(
     val tokens = WeatherFlowThemeTokens.colors
     val spacing = WeatherFlowThemeTokens.spacing
     val userSettings = uiState.userSettings
+    val ads = LocalAds.current
+    val rewardedState = ads?.rewardedAdState?.collectAsStateWithLifecycle()?.value ?: AdLifecycleState.IDLE
 
     var isPrivacyDialogOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -154,6 +169,25 @@ fun YouScreen(
             }
         }
 
+        // Permanent Rewarded Ad Card (immediately after profile, before appearance)
+        if (ads != null) {
+            item(key = "you_rewarded_ad") {
+                LaunchedEffect(Unit) {
+                    if (rewardedState == AdLifecycleState.IDLE) {
+                        ads.preloadByPriority("YOU")
+                    }
+                }
+                RewardedAdCard(
+                    adState = rewardedState,
+                    remainingMinutes = ads.rewardRemainingMinutes,
+                    onWatchAdClick = {
+                        ads.requestRewardedAd(RewardPurpose.AD_FREE_30_MINUTES)
+                    },
+                    onRetryClick = { ads.retryRewardedAd() }
+                )
+            }
+        }
+
         // Appearance Section
         item(key = "you_appearance") {
             AtmosphericCard {
@@ -174,12 +208,12 @@ fun YouScreen(
                     ).forEach { (mode, label) ->
                         val isSelected = userSettings.themeMode == mode
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
                             border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { viewModel.setThemeMode(mode) }
                         ) {
                             Box(
@@ -215,12 +249,12 @@ fun YouScreen(
                     listOf("C" to "Celsius (°C)", "F" to "Fahrenheit (°F)").forEach { (unit, label) ->
                         val isSelected = userSettings.tempUnit == unit
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = if (isSelected) tokens.selectedChipBg else tokens.unselectedChipBg,
                             border = BorderStroke(1.dp, if (isSelected) tokens.selectedChipBg else tokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { viewModel.setTemperatureUnit(unit) }
                         ) {
                             Box(
@@ -270,6 +304,10 @@ fun YouScreen(
                     testTag = "you_widgets_hub_button"
                 )
             }
+        }
+
+        item(key = "ads_YOU_BANNER") {
+            com.example.ads.Placement(com.example.ads.AdPlacementKey.YOU_BANNER)
         }
 
         // Accessibility Section
@@ -336,6 +374,7 @@ fun YouScreen(
         }
 
         // Data, Sources & Privacy
+        item(key = "ads_choices") { com.example.ads.AdChoicesRow() }
         item(key = "you_sources_privacy") {
             AtmosphericCard {
                 CardSectionHeader(
@@ -346,14 +385,14 @@ fun YouScreen(
                 NavigationRowItem(
                     icon = Icons.Default.VerifiedUser,
                     title = "Data & trust center",
-                    subtitle = "Providers, cache status, licenses, and alert testing",
+                    subtitle = "Providers, cache status and licenses",
                     onClick = onNavigateToTrustCenter
                 )
                 HorizontalDivider(color = tokens.divider)
                 NavigationRowItem(
                     icon = Icons.Default.Info,
                     title = "Privacy & about WeatherFlow",
-                    subtitle = "Version 1.0.2 • On-device location privacy",
+                    subtitle = "Version ${BuildConfig.VERSION_NAME}",
                     onClick = { isPrivacyDialogOpen = true }
                 )
             }
@@ -362,17 +401,26 @@ fun YouScreen(
 
     if (isPrivacyDialogOpen) {
         AlertDialog(
-            onDismissRequest = { isPrivacyDialogOpen = false },
+            onDismissRequest = {
+                isPrivacyDialogOpen = false
+            },
             title = { Text("Privacy & About WeatherFlow") },
             text = {
-                Text(
-                    "WeatherFlow (v1.0.2)\n\n" +
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "WeatherFlow (v${BuildConfig.VERSION_NAME})",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
                         "Weather forecasts are provided by MET Norway (CC BY 4.0) and air quality observations by Open-Meteo. " +
-                        "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally on your device."
-                )
+                            "Location coordinates are rounded to 4 decimal places before querying weather services. Saved places and preferences are stored locally. Google AdMob may process identifiers, IP address and ad interactions to deliver and measure ads."
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = { isPrivacyDialogOpen = false }) {
+                TextButton(onClick = {
+                    isPrivacyDialogOpen = false
+                }) {
                     Text("Close")
                 }
             }
@@ -392,13 +440,13 @@ private fun NavigationRowItem(
     val mod = if (testTag != null) {
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     } else {
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
     }
 

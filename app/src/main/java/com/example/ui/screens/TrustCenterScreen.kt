@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -136,7 +136,7 @@ fun TrustCenterScreen(
                         style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
                     )
 
-                    OutlinedButton(
+                    if (com.example.BuildConfig.DEBUG) OutlinedButton(
                         onClick = { viewModel.toggleDemoAlert() },
                         border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
@@ -174,7 +174,7 @@ fun TrustCenterScreen(
                     )
                     TrustInfoRow("Location handling", "Coordinates rounded to 4 decimals (~11 m)")
                     HorizontalDivider(color = tokens.divider)
-                    TrustInfoRow("App version", "1.0.2 (O Square Apps)")
+                    TrustInfoRow("App version", "${com.example.BuildConfig.VERSION_NAME} (O Square Apps)")
                     HorizontalDivider(color = tokens.divider)
                     Row(
                         modifier = Modifier
@@ -189,7 +189,7 @@ fun TrustCenterScreen(
                             style = MaterialTheme.typography.bodyMedium.copy(color = tokens.accent)
                         )
                         Icon(
-                            imageVector = Icons.Default.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = "Open link",
                             tint = tokens.accent,
                             modifier = Modifier.size(16.dp)

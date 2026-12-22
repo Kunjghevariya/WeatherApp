@@ -24,11 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationCity
@@ -391,11 +391,7 @@ fun PlacesScreen(
                                 tint = if (isCurrent) tokens.accent else tokens.textTertiary,
                                 modifier = Modifier.size(22.dp)
                             )
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                                Column {
                                     Text(
                                         text = city.name,
                                         style = MaterialTheme.typography.titleMedium.copy(
@@ -403,15 +399,11 @@ fun PlacesScreen(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
-                                    if (isCurrent) {
-                                        StatusPill(text = "Active", color = tokens.accent)
-                                    }
+                                    Text(
+                                        text = "${city.country} • ${localSolar.localTimeLabel}",
+                                        style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
+                                    )
                                 }
-                                Text(
-                                    text = "${city.country} • ${localSolar.localTimeLabel}",
-                                    style = MaterialTheme.typography.bodySmall.copy(color = tokens.textSecondary)
-                                )
-                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -470,7 +462,7 @@ fun PlacesScreen(
                     ) {
                         CardSectionHeader(
                             title = "Compare two cities",
-                            icon = Icons.Default.CompareArrows,
+                            icon = Icons.AutoMirrored.Filled.CompareArrows,
                             subtitle = if (showCompare) "Side-by-side local time & weather" else "Tap to compare saved places"
                         )
                     }
@@ -511,6 +503,12 @@ fun PlacesScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (searchQuery.isBlank() && !isSearching && uiState.savedCities.isNotEmpty()) {
+            item(key = "ads_PLACES_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLACES_BANNER)
             }
         }
 

@@ -112,6 +112,7 @@ fun PlannerScreen(
         } else emptyList()
     }
 
+    val ads = com.example.ads.LocalAds.current
     val currentRec = recommendations.firstOrNull { it.activity == uiState.selectedActivity }
         ?: recommendations.firstOrNull()
 
@@ -471,6 +472,9 @@ fun PlannerScreen(
 
         // All Activities Summary
         if (recommendations.size > 1) {
+            item(key = "ads_PLAN_VIDEO") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLAN_VIDEO)
+            }
             item(key = "all_activities_summary") {
                 AtmosphericCard {
                     CardSectionHeader(
@@ -527,6 +531,13 @@ fun PlannerScreen(
             }
         }
 
+        // Lower inline banner when sufficient content exists
+        if (recommendations.size >= 4) {
+            item(key = "ads_PLAN_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLAN_BANNER)
+            }
+        }
+
         // Expandable Preferred Temperature & Limits
         item(key = "comfort_limits") {
             AtmosphericCard(modifier = Modifier.testTag("planner_preference_tuning_card")) {
@@ -551,7 +562,10 @@ fun PlannerScreen(
                             )
                         }
                         TextButton(
-                            onClick = { viewModel.updateSettings(effectiveSettings) },
+                            onClick = {
+                                viewModel.updateSettings(effectiveSettings)
+                                ads?.onNavigationTransition(eligibleBreak = true)
+                            },
                             modifier = Modifier.testTag("save_preferences_button")
                         ) {
                             Text("Save", color = tokens.accent, fontWeight = FontWeight.SemiBold)

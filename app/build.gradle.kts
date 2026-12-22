@@ -18,10 +18,19 @@ android {
     applicationId = "com.osquareapps.weather"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.2"
+    versionCode = 7
+    versionName = "1.0.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("standard") {
+      dimension = "distribution"
+      resValue("string", "app_name", "WeatherFlow")
+      buildConfigField("boolean", "FIREBASE_ENABLED", "true")
+    }
   }
 
   val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -40,13 +49,11 @@ android {
       storeFile = file(keystorePath)
       storePassword = System.getenv("STORE_PASSWORD")
         ?: keystoreProperties.getProperty("storePassword")
-        ?: "weatherflow2026"
       keyAlias = System.getenv("KEY_ALIAS")
         ?: keystoreProperties.getProperty("keyAlias")
         ?: "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
         ?: keystoreProperties.getProperty("keyPassword")
-        ?: "weatherflow2026"
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -63,11 +70,17 @@ android {
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-7787849898368360~6231497587"
+      buildConfigField("boolean", "USE_PRODUCTION_ADMOB", "true")
+      buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "false")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+      buildConfigField("boolean", "USE_PRODUCTION_ADMOB", "false")
+      buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "true")
     }
   }
   compileOptions {
@@ -77,6 +90,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -98,6 +112,8 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  implementation("com.google.android.gms:play-services-ads:24.3.0")
+  implementation("com.google.android.ump:user-messaging-platform:3.2.0")
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.analytics)
@@ -123,7 +139,6 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
@@ -133,8 +148,6 @@ dependencies {
   // implementation(libs.androidx.credentials)
   // implementation(libs.androidx.credentials.play.services)
   // implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
