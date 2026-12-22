@@ -407,7 +407,7 @@ fun TimelineScreen(
                 Text(
                     text = "Hourly breakdown",
                     style = MaterialTheme.typography.titleSmall.copy(
-                        color = tokens.textPrimary,
+                        color = tokens.heroTextPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 )

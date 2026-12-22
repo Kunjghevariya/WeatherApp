@@ -348,11 +348,11 @@ fun HomeScreen(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.Black.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.22f),
                             modifier = Modifier
                                 .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { viewModel.toggleTemperatureUnit() }
                                 .testTag("quick_temp_unit_toggle")
                         ) {

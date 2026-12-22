@@ -99,9 +99,9 @@ data class WeatherFlowSpacing(
     val screenHorizontal: Dp = 16.dp,
     val cardPadding: Dp = 14.dp,
     val cardSpacing: Dp = 12.dp,
-    val cardRadius: Dp = 20.dp,
-    val heroCardRadius: Dp = 22.dp,
-    val tileRadius: Dp = 16.dp,
+    val cardRadius: Dp = 16.dp,
+    val heroCardRadius: Dp = 18.dp,
+    val tileRadius: Dp = 12.dp,
     val minTouchTarget: Dp = 48.dp
 )
 
