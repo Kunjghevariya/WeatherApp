@@ -31,10 +31,61 @@ class BreakPolicyTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun onlyOfficialGoogleTestInventoryIsConfigured() {
-        assertEquals("ca-app-pub-3940256099942544~3347511713", AdConfig.TEST_APP_ID)
-        assertEquals(7, AdFormat.entries.map { it.unitId }.distinct().size)
-        assertTrue(AdFormat.entries.all { it.unitId.startsWith("ca-app-pub-3940256099942544/") })
+    fun debugBuildResolvesOfficialGoogleTestInventory() {
+        assertFalse(AdConfig.isProductionMode)
+        assertEquals("ca-app-pub-3940256099942544~3347511713", AdConfig.appId())
+        assertEquals(7, AdFormat.entries.map { AdConfig.unitIdFor(it, production = false) }.distinct().size)
+        assertTrue(AdFormat.entries.all { AdConfig.unitIdFor(it, production = false).startsWith("ca-app-pub-3940256099942544/") })
+        assertTrue(AdPlacementKey.entries.all { AdConfig.unitIdFor(it, production = false).startsWith("ca-app-pub-3940256099942544/") })
+    }
+
+    @Test
+    fun productionInventoryMatchesExactSuppliedIdsAndPlacementMappings() {
+        assertEquals("ca-app-pub-7787849898368360~6231497587", AdConfig.appId(production = true))
+
+        // Fullscreen units
+        assertEquals("ca-app-pub-7787849898368360/5153511798", AdConfig.unitIdFor(AdFormat.APP_OPEN, production = true))
+        assertEquals("ca-app-pub-7787849898368360/7723834817", AdConfig.unitIdFor(AdFormat.INTERSTITIAL, production = true))
+        assertEquals("ca-app-pub-7787849898368360/9816334041", AdConfig.unitIdFor(AdFormat.REWARDED, production = true))
+        assertEquals("ca-app-pub-7787849898368360/2815298074", AdConfig.unitIdFor(AdFormat.REWARDED_INTERSTITIAL, production = true))
+
+        // Generic format units
+        assertEquals("ca-app-pub-7787849898368360/1357737012", AdConfig.unitIdFor(AdFormat.ADAPTIVE_BANNER, production = true))
+        assertEquals("ca-app-pub-7787849898368360/6410753144", AdConfig.unitIdFor(AdFormat.NATIVE_ADVANCED, production = true))
+        assertEquals("ca-app-pub-7787849898368360/3840430120", AdConfig.unitIdFor(AdFormat.NATIVE_VIDEO, production = true))
+
+        // Dedicated placement units
+        val expectedPlacements = mapOf(
+            AdPlacementKey.TODAY_PRIMARY_NATIVE to "ca-app-pub-7787849898368360/5097671477",
+            AdPlacementKey.TODAY_MID_BANNER to "ca-app-pub-7787849898368360/3784589805",
+            AdPlacementKey.TODAY_LOWER_VIDEO to "ca-app-pub-7787849898368360/4975070906",
+            AdPlacementKey.TIMELINE_BANNER to "ca-app-pub-7787849898368360/8742925522",
+            AdPlacementKey.TIMELINE_NATIVE to "ca-app-pub-7787849898368360/7429843859",
+            AdPlacementKey.PLAN_BANNER to "ca-app-pub-7787849898368360/1961894753",
+            AdPlacementKey.PLAN_VIDEO to "ca-app-pub-7787849898368360/1158426468",
+            AdPlacementKey.PLACES_BANNER to "ca-app-pub-7787849898368360/1214266780",
+            AdPlacementKey.YOU_BANNER to "ca-app-pub-7787849898368360/6116762180",
+            AdPlacementKey.WIDGETS_NATIVE to "ca-app-pub-7787849898368360/9648813087"
+        )
+        assertEquals(AdPlacementKey.entries.size, expectedPlacements.size)
+        expectedPlacements.forEach { (key, expectedId) ->
+            assertEquals(expectedId, AdConfig.unitIdFor(key, production = true))
+        }
+
+        // All 17 production unit IDs are unique, start with publisher ID, and never use demo or generic IDs for placements
+        val all17ProductionUnits = AdFormat.entries.map { AdConfig.unitIdFor(it, production = true) } +
+            AdPlacementKey.entries.map { AdConfig.unitIdFor(it, production = true) }
+        assertEquals(17, all17ProductionUnits.size)
+        assertEquals(17, all17ProductionUnits.distinct().size)
+        assertTrue(all17ProductionUnits.all { it.startsWith("ca-app-pub-7787849898368360/") })
+        assertTrue(all17ProductionUnits.none { it.startsWith("ca-app-pub-3940256099942544") })
+
+        val genericIds = setOf(
+            AdConfig.Production.BANNER_ADAPTIVE,
+            AdConfig.Production.NATIVE_ADVANCED,
+            AdConfig.Production.NATIVE_ADVANCED_VIDEO
+        )
+        assertTrue(AdPlacementKey.entries.none { AdConfig.unitIdFor(it, production = true) in genericIds })
     }
 
     @Test

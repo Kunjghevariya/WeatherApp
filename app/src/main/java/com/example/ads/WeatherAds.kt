@@ -443,7 +443,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
 
         val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(host, widthDp)
         val adView = AdView(host).apply {
-            adUnitId = placement.format.unitId
+            adUnitId = AdConfig.unitIdFor(placement)
             setAdSize(adSize)
             setOnPaidEventListener { adValue ->
                 AdDelivery.logPaidEvent(appContext, placement.name, AdFormat.ADAPTIVE_BANNER, adValue)
@@ -527,7 +527,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             scheduleRetry(key, epoch) { requestNative(placement) }
         }
 
-        AdLoader.Builder(host, placement.format.unitId)
+        AdLoader.Builder(host, AdConfig.unitIdFor(placement))
             .forNativeAd { nativeAd ->
                 if (!finishRequest(key, token)) { nativeAd.destroy(); return@forNativeAd }
                 if (epoch != generation || host.isDestroyed || isRewardActive) {
@@ -707,20 +707,21 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             }
         }
 
+        val adUnitId = AdConfig.unitIdFor(format)
         when (format) {
-            AdFormat.APP_OPEN -> AppOpenAd.load(host, format.unitId, request, object : AppOpenAd.AppOpenAdLoadCallback() {
+            AdFormat.APP_OPEN -> AppOpenAd.load(host, adUnitId, request, object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) = onLoaded(ad)
                 override fun onAdFailedToLoad(error: LoadAdError) = onFailed(error)
             })
-            AdFormat.INTERSTITIAL -> InterstitialAd.load(host, format.unitId, request, object : InterstitialAdLoadCallback() {
+            AdFormat.INTERSTITIAL -> InterstitialAd.load(host, adUnitId, request, object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) = onLoaded(ad)
                 override fun onAdFailedToLoad(error: LoadAdError) = onFailed(error)
             })
-            AdFormat.REWARDED -> RewardedAd.load(host, format.unitId, request, object : RewardedAdLoadCallback() {
+            AdFormat.REWARDED -> RewardedAd.load(host, adUnitId, request, object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) = onLoaded(ad)
                 override fun onAdFailedToLoad(error: LoadAdError) = onFailed(error)
             })
-            AdFormat.REWARDED_INTERSTITIAL -> RewardedInterstitialAd.load(host, format.unitId, request, object : RewardedInterstitialAdLoadCallback() {
+            AdFormat.REWARDED_INTERSTITIAL -> RewardedInterstitialAd.load(host, adUnitId, request, object : RewardedInterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedInterstitialAd) = onLoaded(ad)
                 override fun onAdFailedToLoad(error: LoadAdError) = onFailed(error)
             })

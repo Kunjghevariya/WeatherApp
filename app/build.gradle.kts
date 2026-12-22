@@ -70,11 +70,17 @@ android {
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-7787849898368360~6231497587"
+      buildConfigField("boolean", "USE_PRODUCTION_ADMOB", "true")
+      buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "false")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+      buildConfigField("boolean", "USE_PRODUCTION_ADMOB", "false")
+      buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "true")
     }
   }
   compileOptions {
