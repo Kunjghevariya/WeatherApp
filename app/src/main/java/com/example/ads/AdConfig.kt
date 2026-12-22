@@ -8,10 +8,11 @@ package com.example.ads
 object AdConfig {
     const val TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
 
-    // Enable sanitized Logcat diagnostics & hidden 7-tap diagnostic export for the test-ID APK.
-    // Set to false in future real-ad production builds.
+    // Enable sanitized Logcat diagnostics & independent QA diagnostics UI in this test-ID APK.
+    // Set QA_DIAGNOSTICS_ENABLED to false in future real-ad production builds.
     const val ENABLE_DIAGNOSTIC_LOGS = true
-    const val ENABLE_DIAGNOSTIC_TOOLS = true
+    val ENABLE_DIAGNOSTIC_TOOLS: Boolean
+        get() = com.example.BuildConfig.QA_DIAGNOSTICS_ENABLED
 
     object Units {
         const val APP_OPEN = "ca-app-pub-3940256099942544/9257395921"

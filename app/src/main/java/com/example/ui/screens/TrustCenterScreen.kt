@@ -174,7 +174,7 @@ fun TrustCenterScreen(
                     )
                     TrustInfoRow("Location handling", "Coordinates rounded to 4 decimals (~11 m)")
                     HorizontalDivider(color = tokens.divider)
-                    TrustInfoRow("App version", "1.0.2 (O Square Apps)")
+                    TrustInfoRow("App version", "${com.example.BuildConfig.VERSION_NAME} (O Square Apps)")
                     HorizontalDivider(color = tokens.divider)
                     Row(
                         modifier = Modifier

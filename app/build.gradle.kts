@@ -14,12 +14,20 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  val gitCommitSha = providers.exec {
+    commandLine("git", "rev-parse", "--short", "HEAD")
+    isIgnoreExitValue = true
+  }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }.getOrElse("unknown")
+
   defaultConfig {
     applicationId = "com.osquareapps.weather"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.2"
+    versionCode = 4
+    versionName = "1.0.3"
+    buildConfigField("String", "QA_BUILD_ID", "\"ADS-DIAGNOSTICS-V6\"")
+    buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "true")
+    buildConfigField("String", "GIT_COMMIT_SHA", "\"$gitCommitSha\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

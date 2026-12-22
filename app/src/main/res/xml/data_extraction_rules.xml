@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="weather_ad_breaks.xml" />
+        <exclude domain="sharedpref" path="wf_ad_diag_session.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="weather_ad_breaks.xml" />
+        <exclude domain="sharedpref" path="wf_ad_diag_session.xml" />
     </device-transfer>
 </data-extraction-rules>

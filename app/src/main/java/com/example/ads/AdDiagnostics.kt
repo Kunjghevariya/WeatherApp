@@ -34,20 +34,20 @@ object AdDiagnostics {
     private val history = ArrayDeque<String>(MAX_HISTORY)
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
-    private fun record(tag: String, msg: String, isWarning: Boolean = false) {
+    private fun record(tag: String, msg: String, isWarning: Boolean = false, isStartup: Boolean = false, dedupeKey: String? = null) {
         if (AdConfig.ENABLE_DIAGNOSTIC_LOGS) {
             if (isWarning) Log.w(tag, msg) else Log.d(tag, msg)
         }
         if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS) {
-            val line = "${synchronized(timeFormat) { timeFormat.format(Date()) }} [$tag] $msg"
-            synchronized(history) {
-                if (history.size >= MAX_HISTORY) history.removeFirst()
-                history.addLast(line)
+            if (isStartup) {
+                AdDiagnosticStore.recordStartupEvent(tag, msg)
+            } else {
+                AdDiagnosticStore.recordEvent(tag, msg, dedupeKey)
             }
         }
     }
 
-    fun getRecentHistory(): List<String> = synchronized(history) { history.toList() }
+    fun getRecentHistory(): List<String> = AdDiagnosticStore.getRecentHistory()
 
     fun classifyError(code: Int): AdFailureDomain = when (code) {
         AdRequest.ERROR_CODE_NO_FILL -> AdFailureDomain.NO_FILL
@@ -65,30 +65,50 @@ object AdDiagnostics {
         else -> true
     }
 
-    fun logInitStart() = record(TAG_MAIN, "sdk_init_start")
-    fun logInitComplete(durationMs: Long, adaptersSummary: String) =
-        record(TAG_MAIN, "sdk_init_complete durationMs=$durationMs adapters=[$adaptersSummary]")
+    fun logInitStart() {
+        AdDiagnosticStore.initAttempted = true
+        record(TAG_MAIN, "sdk_init_requested", isStartup = true)
+    }
 
-    fun logInitTimeout(timeoutMs: Long) =
-        record(TAG_ERROR, "sdk_init_timeout afterMs=$timeoutMs", isWarning = true)
+    fun logInitComplete(durationMs: Long, adaptersSummary: String) {
+        AdDiagnosticStore.initCompleted = true
+        AdDiagnosticStore.initDurationMs = durationMs
+        record(TAG_MAIN, "sdk_init_callback durationMs=$durationMs adapters=[$adaptersSummary]", isStartup = true)
+    }
 
-    fun logConsentUpdateStart(attempt: Int) =
-        record(TAG_MAIN, "consent_update_start attempt=$attempt")
+    fun logInitTimeout(timeoutMs: Long) {
+        AdDiagnosticStore.initException = "timeout_${timeoutMs}ms"
+        record(TAG_ERROR, "sdk_init_timeout afterMs=$timeoutMs", isWarning = true, isStartup = true)
+    }
 
-    fun logConsentStatus(state: ConsentState, canRequest: Boolean, privacyRequired: Boolean) =
-        record(TAG_MAIN, "consent_status state=${state.name} canRequestAds=$canRequest privacyOptions=$privacyRequired")
+    fun logConsentUpdateStart(attempt: Int) {
+        AdDiagnosticStore.consentUpdateAttempted = true
+        record(TAG_MAIN, "consent_update_requested attempt=$attempt", isStartup = true)
+    }
+
+    fun logConsentStatus(state: ConsentState, canRequest: Boolean, privacyRequired: Boolean) {
+        if (state == ConsentState.ELIGIBLE || state == ConsentState.NOT_ELIGIBLE) {
+            AdDiagnosticStore.consentUpdateSuccessful = true
+        }
+        record(TAG_MAIN, "consent_callback state=${state.name} canRequestAds=$canRequest privacyOptions=$privacyRequired", isStartup = true)
+    }
 
     fun logConsentFailure(errorCode: Int, message: String, canRequest: Boolean, willRetry: Boolean) =
-        record(TAG_ERROR, "consent_failed code=$errorCode msg=$message canRequest=$canRequest willRetry=$willRetry", isWarning = true)
+        record(TAG_ERROR, "consent_failed code=$errorCode msg=$message canRequest=$canRequest willRetry=$willRetry", isWarning = true, isStartup = true)
 
     fun logNetworkChange(net: AdNetworkState) =
-        record(TAG_MAIN, "network_change online=${net.isOnline} validated=${net.isValidated} captive=${net.isCaptivePortal} transport=${net.transport}")
+        record(
+            TAG_MAIN,
+            "network_change online=${net.isOnline} validated=${net.isValidated} captive=${net.isCaptivePortal} transport=${net.transport}",
+            isStartup = net.isValidated,
+            dedupeKey = "net_${net.isOnline}_${net.isValidated}_${net.transport}"
+        )
 
     fun logCacheHit(format: AdFormat, key: String) =
-        record(TAG_LOAD, "cache_hit format=${format.name} key=$key")
+        record(TAG_LOAD, "cache_hit format=${format.name} key=$key", dedupeKey = "hit_${format.name}_$key")
 
     fun logCacheMiss(format: AdFormat, key: String) =
-        record(TAG_LOAD, "cache_miss format=${format.name} key=$key")
+        record(TAG_LOAD, "cache_miss format=${format.name} key=$key", dedupeKey = "miss_${format.name}_$key")
 
     fun logRequestStart(format: AdFormat, key: String, attempt: Int) =
         record(TAG_LOAD, "request_start format=${format.name} key=$key attempt=$attempt")

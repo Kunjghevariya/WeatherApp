@@ -12,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.example.BuildConfig
 import com.example.ads.components.RewardedAdCard
+import com.example.ui.screens.AdDiagnosticsScreen
 import com.example.ui.theme.WeatherFlowTheme
 import com.google.android.gms.ads.AdRequest
 import org.junit.Assert.assertEquals
@@ -173,5 +175,38 @@ class BreakPolicyTest {
         state = AdLifecycleState.REWARD_ACTIVE
         composeRule.onNodeWithText("Ad-free experience active").assertIsDisplayed()
         composeRule.onNodeWithText("Uninterrupted weather active • 28 min remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun independentDiagnosticsWorksWithoutAdManagerConsentOrInternet() {
+        assertTrue(AdConfig.ENABLE_DIAGNOSTIC_TOOLS)
+        assertEquals("ADS-DIAGNOSTICS-V6", BuildConfig.QA_BUILD_ID)
+        assertEquals("1.0.3", BuildConfig.VERSION_NAME)
+        assertEquals(4, BuildConfig.VERSION_CODE)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val snapshot = AdDiagnosticStore.collectSnapshot(context, ads = null, localAdsAvailable = false)
+        assertFalse(snapshot.managerAvailable)
+        assertFalse(snapshot.localAdsProviderAvailable)
+        assertEquals("Advertisement manager missing", snapshot.rootCauseSummary)
+        assertEquals(10, snapshot.placements.size)
+
+        val report = snapshot.toFormattedReport()
+        assertTrue(report.contains("QA Build ID: ADS-DIAGNOSTICS-V6"))
+        assertTrue(report.contains("Version Name: 1.0.3"))
+        assertTrue(report.contains("Version Code: 4"))
+        assertTrue(report.contains("Manager Available: false"))
+
+        composeRule.setContent {
+            WeatherFlowTheme {
+                AdDiagnosticsScreen(ads = null, onBack = {})
+            }
+        }
+        composeRule.onNodeWithText("Ad diagnostics").assertIsDisplayed()
+        composeRule.onNodeWithText("Advertisement manager missing").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry Ad Init").assertIsDisplayed()
+        composeRule.onNodeWithText("Copy").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertIsDisplayed()
+        composeRule.onNodeWithText("Export .txt").assertIsDisplayed()
     }
 }

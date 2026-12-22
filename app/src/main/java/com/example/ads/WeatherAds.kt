@@ -314,6 +314,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        AdDiagnosticStore.persistCurrentSession(appContext)
         backgroundedAtMs = if (canShowAutomaticFullscreen && !host.isChangingConfigurations) {
             elapsedNow()
         } else {
@@ -358,6 +359,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
     fun preloadByPriority(activeScreenHint: String? = null) {
         if (!canPreloadAds) return
         val epoch = generation
+        AdDiagnosticStore.recordEvent("WF_ADS_LOAD", "preload_started hint=${activeScreenHint ?: "ALL"}", dedupeKey = "preload_${activeScreenHint ?: "ALL"}")
 
         // Keep Rewarded ready even during ad-free reward (for WidgetsHub)
         launchPreload {
@@ -437,6 +439,14 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val startMs = elapsedNow()
         val attempt = (failureCounts[key] ?: 0) + 1
         placementStates[placement] = AdLifecycleState.LOADING
+        AdDiagnosticStore.updatePlacement(placement) {
+            it.copy(
+                requestAttempted = true,
+                state = AdLifecycleState.LOADING.name,
+                lastRequestEpochMs = System.currentTimeMillis(),
+                retryCount = attempt - 1
+            )
+        }
         AdDiagnostics.logRequestStart(AdFormat.ADAPTIVE_BANNER, placement.name, attempt)
 
         val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(host, widthDp)
@@ -465,7 +475,17 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 failureCounts.remove(key)
                 bannerPool[placement] = adView
                 placementStates[placement] = AdLifecycleState.READY
-                AdDiagnostics.logLoadSuccess(AdFormat.ADAPTIVE_BANNER, placement.name, elapsedNow() - startMs, adView.responseInfo)
+                val dur = elapsedNow() - startMs
+                AdDiagnosticStore.updatePlacement(placement) {
+                    it.copy(
+                        state = AdLifecycleState.READY.name,
+                        loadingDurationMs = dur,
+                        errorCode = null,
+                        errorDomain = null,
+                        errorMessage = null
+                    )
+                }
+                AdDiagnostics.logLoadSuccess(AdFormat.ADAPTIVE_BANNER, placement.name, dur, adView.responseInfo)
             }
 
             override fun onAdFailedToLoad(error: LoadAdError) {
@@ -475,6 +495,16 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 if (epoch != generation || host.isDestroyed) return
                 val domain = AdDiagnostics.classifyError(error.code)
                 placementStates[placement] = AdLifecycleState.FAILED
+                AdDiagnosticStore.updatePlacement(placement) {
+                    it.copy(
+                        state = AdLifecycleState.FAILED.name,
+                        loadingDurationMs = elapsedNow() - startMs,
+                        errorCode = error.code,
+                        errorDomain = domain.name,
+                        errorMessage = error.message,
+                        retryCount = attempt
+                    )
+                }
                 AdDiagnostics.logLoadFailure(AdFormat.ADAPTIVE_BANNER, placement.name, domain, error.code, error.message, attempt)
                 if (AdDiagnostics.isRetryable(domain)) {
                     scheduleRetry(key, epoch) { preloadBanner(placement, widthDp) }
@@ -484,6 +514,9 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
             }
 
             override fun onAdImpression() {
+                AdDiagnosticStore.updatePlacement(placement) {
+                    it.copy(actualDisplay = true, impressionRecorded = true)
+                }
                 AdDiagnostics.logImpression(appContext, placement.name, AdFormat.ADAPTIVE_BANNER)
             }
 
@@ -517,6 +550,14 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val startMs = elapsedNow()
         val attempt = (failureCounts[key] ?: 0) + 1
         placementStates[placement] = AdLifecycleState.LOADING
+        AdDiagnosticStore.updatePlacement(placement) {
+            it.copy(
+                requestAttempted = true,
+                state = AdLifecycleState.LOADING.name,
+                lastRequestEpochMs = System.currentTimeMillis(),
+                retryCount = attempt - 1
+            )
+        }
         AdDiagnostics.logRequestStart(placement.format, placement.name, attempt)
 
         armRequestTimeout(key, epoch) {
@@ -534,7 +575,17 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
                 failureCounts.remove(key)
                 placementStates[placement] = AdLifecycleState.READY
-                AdDiagnostics.logLoadSuccess(placement.format, placement.name, elapsedNow() - startMs, nativeAd.responseInfo)
+                val dur = elapsedNow() - startMs
+                AdDiagnosticStore.updatePlacement(placement) {
+                    it.copy(
+                        state = AdLifecycleState.READY.name,
+                        loadingDurationMs = dur,
+                        errorCode = null,
+                        errorDomain = null,
+                        errorMessage = null
+                    )
+                }
+                AdDiagnostics.logLoadSuccess(placement.format, placement.name, dur, nativeAd.responseInfo)
 
                 nativeAd.setOnPaidEventListener(OnPaidEventListener { adValue ->
                     AdDiagnostics.logPaidEvent(appContext, placement.name, placement.format, adValue)
@@ -564,6 +615,16 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                     if (epoch != generation || host.isDestroyed) return
                     val domain = AdDiagnostics.classifyError(error.code)
                     placementStates[placement] = AdLifecycleState.FAILED
+                    AdDiagnosticStore.updatePlacement(placement) {
+                        it.copy(
+                            state = AdLifecycleState.FAILED.name,
+                            loadingDurationMs = elapsedNow() - startMs,
+                            errorCode = error.code,
+                            errorDomain = domain.name,
+                            errorMessage = error.message,
+                            retryCount = attempt
+                        )
+                    }
                     AdDiagnostics.logLoadFailure(placement.format, placement.name, domain, error.code, error.message, attempt)
                     if (AdDiagnostics.isRetryable(domain)) {
                         scheduleRetry(key, epoch) { requestNative(placement) }
@@ -573,6 +634,9 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
                 }
 
                 override fun onAdImpression() {
+                    AdDiagnosticStore.updatePlacement(placement) {
+                        it.copy(actualDisplay = true, impressionRecorded = true)
+                    }
                     AdDiagnostics.logImpression(appContext, placement.name, placement.format)
                 }
 

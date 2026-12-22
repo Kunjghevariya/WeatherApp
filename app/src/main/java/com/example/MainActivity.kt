@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.ads.AdDiagnosticStore.recordStartupEvent("WF_ADS", "main_activity_created")
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(
@@ -46,7 +47,21 @@ class MainActivity : ComponentActivity() {
             )
         )
 
-        val ads = com.example.ads.WeatherAds(this)
+        com.example.ads.AdDiagnosticStore.managerCreateAttempted = true
+        com.example.ads.AdDiagnosticStore.recordStartupEvent("WF_ADS", "ads_manager_create_attempt")
+        val ads: com.example.ads.WeatherAds? = try {
+            com.example.ads.WeatherAds(this).also {
+                com.example.ads.AdDiagnosticStore.managerCreated = true
+                com.example.ads.AdDiagnosticStore.recordStartupEvent("WF_ADS", "ads_manager_created")
+            }
+        } catch (t: Throwable) {
+            com.example.ads.AdDiagnosticStore.managerCreateError = "${t.javaClass.simpleName}: ${t.message}"
+            com.example.ads.AdDiagnosticStore.recordStartupEvent(
+                "WF_ADS_ERROR",
+                "ads_manager_create_failed ${t.javaClass.simpleName}"
+            )
+            null
+        }
         setContent {
             var permissionPending by remember { mutableStateOf(false) }
             val uiState by weatherViewModel.uiState.collectAsStateWithLifecycle()
@@ -75,12 +90,12 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(uiState.isOnboarding, permissionPending) {
                 if (!uiState.isOnboarding && !permissionPending) {
-                    ads.start()
+                    ads?.start()
                 }
             }
             LaunchedEffect(uiState.weatherData != null) {
                 if (uiState.weatherData != null) {
-                    ads.markContentVisible()
+                    ads?.markContentVisible()
                 }
             }
             val activePoint = uiState.activeForecastPoint
@@ -164,13 +179,16 @@ class MainActivity : ComponentActivity() {
                             viewModel = weatherViewModel
                         )
                     } else {
+                        androidx.compose.runtime.SideEffect {
+                            com.example.ads.AdDiagnosticStore.localAdsAttached = (ads != null)
+                        }
                         androidx.compose.runtime.CompositionLocalProvider(com.example.ads.LocalAds provides ads) {
-                        MainScreen(
-                            uiState = uiState,
-                            viewModel = weatherViewModel,
-                            onSkyIntensityChanged = { skyIntensity = it },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                            MainScreen(
+                                uiState = uiState,
+                                viewModel = weatherViewModel,
+                                onSkyIntensityChanged = { skyIntensity = it },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -63,7 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.ads.AdConfig
+import com.example.ads.AdDiagnosticStore
 import com.example.ads.AdLifecycleState
 import com.example.ads.LocalAds
 import com.example.ads.RewardPurpose
@@ -83,6 +86,7 @@ fun YouScreen(
     onNavigateToWidgets: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onNavigateToTrustCenter: () -> Unit = {},
+    onNavigateToAdDiagnostics: () -> Unit = {},
     scrollToTopSignal: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -94,8 +98,11 @@ fun YouScreen(
 
     var isPrivacyDialogOpen by remember { mutableStateOf(false) }
     var versionTapCount by remember { mutableIntStateOf(0) }
-    var isDiagnosticsOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        AdDiagnosticStore.recordStartupEvent("WF_ADS", "you_screen_composed")
+    }
 
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) {
@@ -391,11 +398,21 @@ fun YouScreen(
                     subtitle = "Providers, cache status and licenses",
                     onClick = onNavigateToTrustCenter
                 )
+                if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS) {
+                    HorizontalDivider(color = tokens.divider)
+                    NavigationRowItem(
+                        icon = Icons.Default.NetworkCheck,
+                        title = "Ad diagnostics",
+                        subtitle = "Check advertisement connection and loading status",
+                        onClick = onNavigateToAdDiagnostics,
+                        testTag = "you_ad_diagnostics_row"
+                    )
+                }
                 HorizontalDivider(color = tokens.divider)
                 NavigationRowItem(
                     icon = Icons.Default.Info,
                     title = "Privacy & about WeatherFlow",
-                    subtitle = "Version 1.0.2 • On-device location privacy",
+                    subtitle = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.QA_BUILD_ID})",
                     onClick = { isPrivacyDialogOpen = true }
                 )
             }
@@ -412,15 +429,15 @@ fun YouScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "WeatherFlow (v1.0.2)",
+                        text = "WeatherFlow (v${BuildConfig.VERSION_NAME} • ${BuildConfig.QA_BUILD_ID})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.clickable {
-                            if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS && ads != null) {
+                            if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS) {
                                 versionTapCount++
                                 if (versionTapCount >= 7) {
                                     versionTapCount = 0
                                     isPrivacyDialogOpen = false
-                                    isDiagnosticsOpen = true
+                                    onNavigateToAdDiagnostics()
                                 }
                             }
                         }
@@ -437,61 +454,6 @@ fun YouScreen(
                     versionTapCount = 0
                 }) {
                     Text("Close")
-                }
-            }
-        )
-    }
-
-    if (AdConfig.ENABLE_DIAGNOSTIC_TOOLS && isDiagnosticsOpen && ads != null) {
-        val clipboard = LocalClipboardManager.current
-        val context = LocalContext.current
-        var reportText by remember(isDiagnosticsOpen) { mutableStateOf(ads.buildDiagnosticReport()) }
-
-        AlertDialog(
-            onDismissRequest = { isDiagnosticsOpen = false },
-            title = { Text("Ad Diagnostics") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = reportText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        ads.retryInitializationAndPreload()
-                        reportText = ads.buildDiagnosticReport()
-                    }) {
-                        Text("Retry")
-                    }
-                    TextButton(onClick = {
-                        clipboard.setText(AnnotatedString(reportText))
-                    }) {
-                        Text("Copy")
-                    }
-                    TextButton(onClick = {
-                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_SUBJECT, "WeatherFlow Ad Diagnostics")
-                            putExtra(android.content.Intent.EXTRA_TEXT, reportText)
-                        }
-                        context.startActivity(android.content.Intent.createChooser(intent, "Share Ad Diagnostics"))
-                    }) {
-                        Text("Share")
-                    }
-                    TextButton(onClick = { isDiagnosticsOpen = false }) {
-                        Text("Close")
-                    }
                 }
             }
         )
