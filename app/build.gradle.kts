@@ -23,8 +23,8 @@ android {
     applicationId = "com.osquareapps.weather"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.0.4"
+    versionCode = 6
+    versionName = "1.0.5"
     buildConfigField("boolean", "QA_DIAGNOSTICS_ENABLED", "true")
     buildConfigField("String", "GIT_COMMIT_SHA", "\"$gitCommitSha\"")
 
@@ -36,7 +36,7 @@ android {
     create("standard") {
       dimension = "distribution"
       resValue("string", "app_name", "WeatherFlow")
-      buildConfigField("String", "QA_BUILD_ID", "\"WEATHERFLOW-V7-STANDARD\"")
+      buildConfigField("String", "QA_BUILD_ID", "\"WEATHERFLOW-V8-INTERNAL\"")
       buildConfigField("boolean", "FIREBASE_ENABLED", "true")
     }
     create("diagnostic") {
