@@ -37,6 +37,7 @@ class AdSdkCoordinator private constructor(context: Context) {
 
     private val sdkInitMutex = Mutex()
     private var resumedActivityRef: WeakReference<Activity>? = null
+    private var formHost: WeakReference<Activity>? = null
     private var consentRetryJob: Job? = null
     private var consentRetryAttempt = 0
 
@@ -95,7 +96,10 @@ class AdSdkCoordinator private constructor(context: Context) {
     fun onActivityResumed(activity: Activity) {
         resumedActivityRef = WeakReference(activity)
         val state = _consentState.value
-        if (state == ConsentState.FORM_REQUIRED) {
+        // Fetch consent information while onboarding runs. UI remains gated separately.
+        if (state == ConsentState.NOT_STARTED) {
+            requestConsentAndInit(activity)
+        } else if (state == ConsentState.FORM_REQUIRED) {
             showConsentFormIfResumed()
         } else if (state == ConsentState.TRANSIENT_ERROR || state == ConsentState.WAITING_FOR_NETWORK) {
             requestConsentAndInit(activity)
@@ -191,8 +195,14 @@ class AdSdkCoordinator private constructor(context: Context) {
         }
     }
 
+    fun enableFormAfterOnboarding(activity: Activity) {
+        formHost = WeakReference(activity)
+        if (_consentState.value == ConsentState.FORM_REQUIRED) showConsentFormIfResumed()
+    }
+
     private fun showConsentFormIfResumed() {
         val activity = resumedActivityRef?.get() ?: return
+        if (formHost?.get() !== activity) return
         if (activity.isDestroyed || activity.isFinishing) return
         if (_consentState.value == ConsentState.FORM_SHOWING) return
 

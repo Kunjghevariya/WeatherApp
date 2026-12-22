@@ -90,7 +90,8 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(uiState.isOnboarding, permissionPending) {
                 if (!uiState.isOnboarding && !permissionPending) {
-                    ads?.start()
+                    // Permission requests and UMP dialogs must never overlap.
+                    ads?.enableConsentForm()
                 }
             }
             LaunchedEffect(uiState.weatherData != null) {
