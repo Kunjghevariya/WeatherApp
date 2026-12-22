@@ -40,7 +40,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
         )
 
         val ads = com.example.ads.WeatherAds(this)
@@ -108,9 +111,12 @@ class MainActivity : ComponentActivity() {
             }
 
             androidx.compose.runtime.SideEffect {
-                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                    .isAppearanceLightNavigationBars = !isDarkTheme && uiState.userSettings.cardStyle != "oled"
-                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+                val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = false
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme && uiState.userSettings.cardStyle != "oled"
+                if (Build.VERSION.SDK_INT >= 29) {
+                    window.isNavigationBarContrastEnforced = false
+                }
             }
 
             WeatherFlowTheme(

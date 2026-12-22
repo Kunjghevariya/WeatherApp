@@ -7,13 +7,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -185,62 +191,73 @@ fun MainScreen(
     }
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
+        modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        contentWindowInsets = if (!isWidgetsHubOpen && !isTrustCenterOpen) {
+            WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+        } else {
+            WindowInsets.systemBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+        },
         bottomBar = {
             if (!isWidgetsHubOpen && !isTrustCenterOpen) {
-                NavigationBar(
-                    containerColor = tokens.navBarSurface.copy(alpha = 1f),
-                    windowInsets = WindowInsets.navigationBars,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .testTag("bottom_navigation_bar")
-                        .testTag("main_bottom_nav_bar")
-                ) {
-                    MainTab.values().forEach { tab ->
-                        val isSelected = currentTab == tab
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = {
-                                if (currentTab == tab) {
-                                    scrollToTopSignal++
-                                } else {
-                                    ads?.changed()
-                                    if ((currentTab == MainTab.PLAN || currentTab == MainTab.TIMELINE) &&
-                                        tab == MainTab.TODAY) ads?.finishPlanning()
-                                    currentTab = tab
-                                    onTabSelected(tab)
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.title,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tab.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = tokens.navSelectedContent,
-                                indicatorColor = Color.Transparent,
-                                selectedTextColor = tokens.navSelectedContent,
-                                unselectedIconColor = tokens.navUnselectedContent,
-                                unselectedTextColor = tokens.navUnselectedContent
-                            ),
-                            modifier = Modifier
-                                .semantics { selected = isSelected }
-                                .testTag("nav_item_${tab.name.lowercase()}")
-                                .testTag("nav_tab_${tab.name.lowercase()}")
-                        )
+                Column {
+                    HorizontalDivider(thickness = 0.5.dp, color = tokens.divider)
+                    NavigationBar(
+                        containerColor = tokens.navBarSurface.copy(alpha = 1f),
+                        windowInsets = WindowInsets.navigationBars.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                        ),
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.testTag("bottom_navigation_bar")
+                    ) {
+                        MainTab.values().forEach { tab ->
+                            val isSelected = currentTab == tab
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick = {
+                                    if (currentTab == tab) {
+                                        scrollToTopSignal++
+                                    } else {
+                                        ads?.changed()
+                                        if ((currentTab == MainTab.PLAN || currentTab == MainTab.TIMELINE) &&
+                                            tab == MainTab.TODAY) ads?.finishPlanning()
+                                        currentTab = tab
+                                        onTabSelected(tab)
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.title,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.title,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (isSelected) {
+                                                androidx.compose.ui.text.font.FontWeight.SemiBold
+                                            } else {
+                                                androidx.compose.ui.text.font.FontWeight.Medium
+                                            }
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = tokens.accent,
+                                    indicatorColor = Color.Transparent,
+                                    selectedTextColor = tokens.accent,
+                                    unselectedIconColor = tokens.navUnselectedContent,
+                                    unselectedTextColor = tokens.navUnselectedContent
+                                ),
+                                modifier = Modifier
+                                    .semantics { selected = isSelected }
+                                    .testTag("nav_tab_${tab.name.lowercase()}")
+                            )
+                        }
                     }
                 }
             }
