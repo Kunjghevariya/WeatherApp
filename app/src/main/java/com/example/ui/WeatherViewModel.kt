@@ -64,7 +64,9 @@ data class WeatherUiState(
     val isSimulatedDemoAlertActive: Boolean = false,
     val isOnboarding: Boolean = true,
     val isCustomizingHome: Boolean = false,
-    val extendedPrefs: ExtendedUserPrefs = ExtendedUserPrefs()
+    val extendedPrefs: ExtendedUserPrefs = ExtendedUserPrefs(),
+    val forecastRevision: Long = 0,
+    val measuredFetch: Boolean = false
 ) {
     val activeForecastPoint: HourlyPoint?
         get() {
@@ -81,6 +83,7 @@ data class WeatherUiState(
 }
 
 class WeatherViewModel(application: Application) : AndroidViewModel(application) {
+    val forecastMetrics = ForecastMetrics(application)
     private val database = WeatherDatabase.getInstance(application)
     private val weatherDao = database.weatherDao()
     private val forecastDao = database.forecastDao()
@@ -283,6 +286,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
         activeFetchJob?.cancel()
 
+        val choice = forecastMetrics.activeChoice()
         activeFetchJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -326,6 +330,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     val resolvedIso = if (resolvedIdx != null) preservedIso else null
 
                     current.copy(
+                        forecastRevision = current.forecastRevision + 1,
+                        measuredFetch = choice != null && forecastMetrics.activeChoice() == choice,
                         weatherData = result,
                         isOffline = isOffline,
                         offlineAgeLabel = ageText,
@@ -356,6 +362,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                         isRefreshing = false,
                         isOffline = true,
                         offlineAgeLabel = ageText,
+                        forecastRevision = current.forecastRevision + 1,
+                        measuredFetch = choice != null && forecastMetrics.activeChoice() == choice,
                         errorMessage = "Unable to refresh forecast right now. Showing last saved snapshot if available."
                     )
                 }
