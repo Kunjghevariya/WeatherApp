@@ -468,6 +468,10 @@ fun WidgetsHubScreen(
                     }
                 }
             }
+
+            item(key = "ads_WIDGETS_NATIVE") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.WIDGETS_NATIVE)
+            }
         }
     }
 }

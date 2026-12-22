@@ -164,7 +164,7 @@ fun MainScreen(
         ads?.safe = !isSettingsOpen && !isTrustCenterOpen && !isWidgetsHubOpen &&
             !uiState.isCustomizingHome && !uiState.isPreviewingForecast &&
             !uiState.isLoading && !uiState.isOffline && uiState.weatherData != null &&
-            uiState.activeAlerts.isEmpty() && currentTab != MainTab.PLACES
+            uiState.activeAlerts.isEmpty()
         if (ads != null && !ads.safe && ads.offer) ads.dismiss()
     }
     if (ads != null) com.example.ads.BonusDialog(ads)
@@ -218,11 +218,9 @@ fun MainScreen(
                                     if (currentTab == tab) {
                                         scrollToTopSignal++
                                     } else {
-                                        ads?.changed()
-                                        if ((currentTab == MainTab.PLAN || currentTab == MainTab.TIMELINE) &&
-                                            tab == MainTab.TODAY) ads?.finishPlanning()
                                         currentTab = tab
                                         onTabSelected(tab)
+                                        ads?.onNavigationTransition(eligibleBreak = (tab != MainTab.PLACES))
                                     }
                                 },
                                 icon = {
@@ -297,9 +295,12 @@ fun MainScreen(
                     viewModel = viewModel,
                     scrollToTopSignal = scrollToTopSignal,
                     onNavigateToTab = { tab ->
-                        if (currentTab != tab) ads?.changed()
+                        val changed = currentTab != tab
                         currentTab = tab
                         onTabSelected(tab)
+                        if (changed) {
+                            ads?.onNavigationTransition(eligibleBreak = (tab != MainTab.PLACES))
+                        }
                     },
                     onOpenSettings = { isSettingsOpen = true },
                     onNavigateToWidgets = { isWidgetsHubOpen = true },

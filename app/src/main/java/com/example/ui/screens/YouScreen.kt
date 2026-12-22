@@ -272,6 +272,10 @@ fun YouScreen(
             }
         }
 
+        item(key = "ads_YOU_BANNER") {
+            com.example.ads.Placement(com.example.ads.AdPlacementKey.YOU_BANNER)
+        }
+
         // Accessibility Section
         item(key = "you_accessibility") {
             AtmosphericCard {

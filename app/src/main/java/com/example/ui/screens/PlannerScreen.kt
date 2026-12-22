@@ -472,7 +472,9 @@ fun PlannerScreen(
 
         // All Activities Summary
         if (recommendations.size > 1) {
-            item(key = "ads_VIDEO") { com.example.ads.Placement(com.example.ads.Format.VIDEO) }
+            item(key = "ads_PLAN_VIDEO") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLAN_VIDEO)
+            }
             item(key = "all_activities_summary") {
                 AtmosphericCard {
                     CardSectionHeader(
@@ -526,6 +528,13 @@ fun PlannerScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Lower inline banner when sufficient content exists
+        if (recommendations.size >= 4) {
+            item(key = "ads_PLAN_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLAN_BANNER)
             }
         }
 

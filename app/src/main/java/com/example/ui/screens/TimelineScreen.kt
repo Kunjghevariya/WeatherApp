@@ -402,7 +402,9 @@ fun TimelineScreen(
             }
 
             // 24-Hour List Header
-            item(key = "ads_BANNER") { com.example.ads.Placement(com.example.ads.Format.BANNER) }
+            item(key = "ads_TIMELINE_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.TIMELINE_BANNER)
+            }
             item(key = "hourly_list_header") {
                 Text(
                     text = "Hourly breakdown",
@@ -426,6 +428,9 @@ fun TimelineScreen(
                     windUnit = windUnit,
                     onClick = { viewModel.setTimeTravelHour(if (index == 0) null else index) }
                 )
+                if (index == 11 && hourlyList.size >= 16) {
+                    com.example.ads.Placement(com.example.ads.AdPlacementKey.TIMELINE_NATIVE)
+                }
             }
         }
     }

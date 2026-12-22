@@ -73,10 +73,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(uiState.isOnboarding, permissionPending, uiState.weatherData != null, uiState.activeAlerts.isEmpty()) {
-                if (!uiState.isOnboarding && !permissionPending && uiState.weatherData != null && uiState.activeAlerts.isEmpty()) {
-                    kotlinx.coroutines.delay(400)
-                    if (!permissionPending) ads.start()
+            LaunchedEffect(uiState.isOnboarding, permissionPending) {
+                if (!uiState.isOnboarding && !permissionPending) {
+                    ads.start()
+                }
+            }
+            LaunchedEffect(uiState.weatherData != null) {
+                if (uiState.weatherData != null) {
+                    ads.markContentVisible()
                 }
             }
             val activePoint = uiState.activeForecastPoint

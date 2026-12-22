@@ -506,6 +506,12 @@ fun PlacesScreen(
             }
         }
 
+        if (searchQuery.isBlank() && !isSearching && uiState.savedCities.isNotEmpty()) {
+            item(key = "ads_PLACES_BANNER") {
+                com.example.ads.Placement(com.example.ads.AdPlacementKey.PLACES_BANNER)
+            }
+        }
+
         // Search Results Section
         item(key = "search_results_header") {
             Text(

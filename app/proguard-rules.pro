@@ -109,6 +109,15 @@
 -dontwarn androidx.datastore.**
 
 # --------------------------------------------------------------------
+# Google Mobile Ads & UMP Consent
+# --------------------------------------------------------------------
+-keep class com.google.android.gms.ads.** { *; }
+-dontwarn com.google.android.gms.ads.**
+-keep class com.google.android.ump.** { *; }
+-dontwarn com.google.android.ump.**
+-keep class com.example.ads.** { *; }
+
+# --------------------------------------------------------------------
 # General Performance Optimizations
 # --------------------------------------------------------------------
 -repackageclasses ''
