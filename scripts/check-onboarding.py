@@ -1,5 +1,8 @@
 """Exercise onboarding on the temporary CI emulator without location or network."""
 import os
+from pathlib import Path
+import sqlite3
+import tempfile
 import re
 import subprocess
 import time
@@ -34,7 +37,30 @@ def tap(label):
 
 
 def start():
-    shell("am", "start", "-W", "-n", PACKAGE + "/com.example.MainActivity")
+    result = shell("am", "start", "-W", "-n", PACKAGE + "/com.example.MainActivity")
+    print(result, flush=True)
+    if "Status: ok" not in result:
+        raise RuntimeError("Android did not confirm launch")
+
+
+def check_saved_city():
+    # Copy the stopped test app's SQLite files to the disposable runner.
+    with tempfile.TemporaryDirectory() as folder:
+        db = Path(folder) / "weatherflow.db"
+        for suffix in ("", "-wal"):
+            result = subprocess.run(
+                ["adb", "exec-out", "run-as", PACKAGE, "cat", "databases/" + db.name + suffix],
+                stdout=subprocess.PIPE, timeout=15,
+            )
+            if suffix and not result.stdout.startswith((bytes.fromhex("377f0682"), bytes.fromhex("377f0683"))):
+                continue
+            Path(str(db) + suffix).write_bytes(result.stdout)
+        with sqlite3.connect(db) as conn:
+            cities = conn.execute("SELECT id FROM saved_cities").fetchall()
+            prefs = conn.execute("SELECT isOnboardingCompleted, useGpsLocation FROM user_preferences").fetchall()
+            if cities != [("london_gb",)] or prefs != [(1, 0)]:
+                raise RuntimeError("Wrong city or onboarding preferences after confirmation")
+        print("Verified exactly one city, manual choice and saved preferences", flush=True)
 
 
 if __name__ == "__main__":
@@ -47,25 +73,14 @@ if __name__ == "__main__":
     wait_for("Use my location")
     tap("Search for a city")
     tap("London")
-    time.sleep(4)
-    # Validate the actual persisted city even when a system dialog overlays the forecast.
-    def persisted():
-        data = subprocess.check_output(
-            ["adb", "exec-out", "run-as", PACKAGE, "cat", "databases/weatherflow.db"],
-            timeout=15,
-        )
-        return b"london_gb" in data
-
-    shell("am", "force-stop", PACKAGE)
-    start()
+    time.sleep(6)
     if not shell("pidof", PACKAGE).strip():
-        raise RuntimeError("Relaunch failed")
-    # SQLite may still have the transaction in its WAL.
-    if not persisted():
-        wal = subprocess.check_output(
-            ["adb", "exec-out", "run-as", PACKAGE, "cat", "databases/weatherflow.db-wal"],
-            timeout=15,
-        )
-        if b"london_gb" not in wal:
-            raise RuntimeError("Missing saved city after restart")
+        raise RuntimeError("App exited after selection")
+    shell("am", "force-stop", PACKAGE)
+    check_saved_city()
+    time.sleep(1)
+    start()
+    time.sleep(6)
+    if not shell("pidof", PACKAGE).strip():
+        raise RuntimeError("App exited on relaunch")
     print("Offline onboarding, cancellation, city persistence and relaunch passed")

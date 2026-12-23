@@ -30,4 +30,9 @@ adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
 adb install -t app/build/outputs/apk/standard/debug/*.apk
-python3 scripts/check-onboarding.py
+adb logcat -b crash -c
+if ! python3 scripts/check-onboarding.py; then
+  adb logcat -b crash -d -t 100 | grep -E 'AndroidRuntime|FATAL|Caused by:|Kotlin|com.example|SIGABRT|signal [0-9]+' | head -80 || true
+  adb shell dumpsys activity exit-info com.osquareapps.weather | head -20 || true
+  exit 1
+fi
