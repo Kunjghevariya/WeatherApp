@@ -33,3 +33,6 @@ jobs:
           fi
       - name: Compile, test and lint debug
         run: bash gradlew --no-daemon --max-workers=2 --continue :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug
+      - name: Check offline city selection and restart on Android 14
+        timeout-minutes: 12
+        run: bash scripts/test-emulator.sh

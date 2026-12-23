@@ -82,6 +82,7 @@ fun LocationOnboardingDialog(
     var search by remember { mutableStateOf(CitySearch()) }
     val rendered = search
     var isResolvingGps by remember { mutableStateOf(false) }
+    var savingCity by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(rendered.revision, isSearchingCity) {
@@ -225,7 +226,12 @@ fun LocationOnboardingDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedButton(
-                    onClick = { isSearchingCity = true },
+                    onClick = {
+                        viewModel.cancelGpsRequest()
+                        isResolvingGps = false
+                        statusMessage = null
+                        isSearchingCity = true
+                    },
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -259,7 +265,7 @@ fun LocationOnboardingDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = {
+                    IconButton(enabled = !savingCity, onClick = {
                         search = search.edit("")
                         isSearchingCity = false
                     }) {
@@ -282,8 +288,10 @@ fun LocationOnboardingDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedTextField(
+                    enabled = !savingCity,
                     value = rendered.query,
-                    onValueChange = { search = search.edit(it) },
+                    onValueChange = { statusMessage = null
+                        search = search.edit(it) },
                     placeholder = {
                         Text("Enter city name...", color = tokens.textSecondary)
                     },
@@ -292,7 +300,7 @@ fun LocationOnboardingDialog(
                     },
                     trailingIcon = {
                         when {
-                            rendered.loading -> CircularProgressIndicator(
+                            rendered.loading || savingCity -> CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
                                 color = tokens.accent
@@ -317,6 +325,7 @@ fun LocationOnboardingDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                statusMessage?.let { Text(it, color = tokens.textPrimary) }
                 if (!rendered.loading && rendered.results.isEmpty()) {
                     Text("No matching city. Check the spelling or your connection.", color = tokens.textPrimary)
                     OutlinedButton(onClick = { search = search.edit(search.query) }) {
@@ -336,12 +345,19 @@ fun LocationOnboardingDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    if (!isSearchingCity || !search.canSelect(rendered.revision, city)) {
+                                    if (savingCity || !isSearchingCity || !search.canSelect(rendered.revision, city)) {
                                         return@clickable
                                     }
-                                    search = search.edit("")
-                                    viewModel.completeOnboardingWithCity(city, useGps = false)
-                                    onDismiss()
+                                    savingCity = true
+                                    statusMessage = null
+                                    viewModel.completeOnboardingWithCity(
+                                        city, useGps = false,
+                                        onFailed = { message ->
+                                            savingCity = false
+                                            statusMessage = message
+                                        },
+                                        onSaved = onDismiss,
+                                    )
                                 }
                         ) {
                             Row(

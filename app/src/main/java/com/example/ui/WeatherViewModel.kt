@@ -21,6 +21,7 @@ import com.example.widget.WeatherAppWidgetProvider
 import com.google.android.gms.location.LocationServices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,42 +186,52 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun completeOnboardingWithCity(city: CityItem, useGps: Boolean) {
-        viewModelScope.launch {
+    private var locationWrite: Job? = null
+    private var gpsRequest = 0L
+
+    fun cancelGpsRequest() {
+        gpsRequest++
+    }
+
+    fun completeOnboardingWithCity(
+        city: CityItem,
+        useGps: Boolean,
+        onFailed: (String) -> Unit = {},
+        onSaved: () -> Unit = {},
+    ) {
+        if (locationWrite?.isActive == true) return
+        cancelGpsRequest()
+        locationWrite = viewModelScope.launch {
             val updatedSettings = _uiState.value.userSettings.copy(
                 isOnboardingCompleted = true,
                 useGpsLocation = useGps
             )
-            updateSettings(updatedSettings)
-
-            val count = _uiState.value.savedCities.size
-            weatherDao.insertCity(
-                SavedCityEntity(
-                    id = city.id,
-                    name = city.name,
-                    country = city.country,
-                    latitude = city.latitude,
-                    longitude = city.longitude,
-                    timezoneId = city.timezoneId,
-                    isCurrentLocation = useGps,
-                    orderIndex = count
-                )
+            val saved = SavedCityEntity(
+                id = city.id, name = city.name, country = city.country,
+                latitude = city.latitude, longitude = city.longitude,
+                timezoneId = city.timezoneId, isCurrentLocation = useGps,
+                orderIndex = _uiState.value.savedCities.size
             )
-
-            _uiState.update {
-                it.copy(
-                    isOnboarding = false
-                )
+            try {
+                weatherDao.saveLocationChoice(saved, preferencesFor(updatedSettings))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                onFailed("Could not save this city. Check available storage and try again.")
+                return@launch
             }
-
+            _uiState.update { it.copy(userSettings = updatedSettings, isOnboarding = false) }
             loadWeatherForCity(city, forceRefresh = true)
+            onSaved()
         }
     }
 
     @SuppressLint("MissingPermission")
     fun requestAndApplyGpsLocation(context: Context, onFailed: (String) -> Unit = {}) {
+        val request = ++gpsRequest
         val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
         fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
+            if (request != gpsRequest) return@addOnSuccessListener
             if (loc != null) {
                 viewModelScope.launch(Dispatchers.IO) {
                     var cityName = "GPS Location"
@@ -265,14 +276,16 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     )
 
                     withContext(Dispatchers.Main) {
-                        completeOnboardingWithCity(gpsCity, useGps = true)
+                        if (request == gpsRequest) {
+                            completeOnboardingWithCity(gpsCity, useGps = true, onFailed = onFailed)
+                        }
                     }
                 }
             } else {
                 onFailed("GPS position is currently unavailable. Please turn on Location services or choose a city.")
             }
         }.addOnFailureListener {
-            onFailed("Failed to access location: ${it.localizedMessage}")
+            if (request == gpsRequest) onFailed("Failed to access location: ${it.localizedMessage}")
         }
     }
 
@@ -313,6 +326,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     forceRefresh = forceRefresh
                 )
 
+                ensureActive()
                 val isOffline = result.isOffline || result.freshness.status == FreshnessStatus.STALE
                 val ageText = if (result.cachedAgeLabel.isNotEmpty()) {
                     result.cachedAgeLabel
@@ -358,6 +372,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive()
                 _uiState.update { current ->
                     val cached = current.weatherData
                     val ageText = cached?.cachedAgeLabel?.ifEmpty { cached.freshness.latencyOrAgeText }
@@ -448,34 +463,33 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(selectedActivity = activity) }
     }
 
+    private fun preferencesFor(newSettings: UserSettings) =
+        UserPreferencesEntity(
+            id = 1,
+            tempUnit = newSettings.tempUnit,
+            windUnit = newSettings.windUnit,
+            precipUnit = newSettings.precipUnit,
+            reducedMotion = newSettings.reducedMotion,
+            highContrast = newSettings.highContrast,
+            idealTempMin = newSettings.idealTempMin,
+            idealTempMax = newSettings.idealTempMax,
+            maxWindComfort = newSettings.maxWindTolerance,
+            maxRainComfort = newSettings.maxRainTolerance,
+            themeMode = newSettings.themeMode,
+            cardOrder = newSettings.cardOrder.joinToString(","),
+            hiddenCards = newSettings.hiddenCards.joinToString(","),
+            cardStyle = newSettings.cardStyle,
+            isOnboardingCompleted = newSettings.isOnboardingCompleted,
+            useGpsLocation = newSettings.useGpsLocation,
+            notificationsEnabled = newSettings.notificationsEnabled,
+            dailyBriefingEnabled = newSettings.dailyBriefingEnabled,
+            rainAlertsEnabled = newSettings.rainAlertsEnabled,
+            severeAlertsEnabled = newSettings.severeAlertsEnabled
+        )
+
     fun updateSettings(newSettings: UserSettings) {
         _uiState.update { it.copy(userSettings = newSettings) }
-        viewModelScope.launch {
-            weatherDao.saveUserPreferences(
-                UserPreferencesEntity(
-                    id = 1,
-                    tempUnit = newSettings.tempUnit,
-                    windUnit = newSettings.windUnit,
-                    precipUnit = newSettings.precipUnit,
-                    reducedMotion = newSettings.reducedMotion,
-                    highContrast = newSettings.highContrast,
-                    idealTempMin = newSettings.idealTempMin,
-                    idealTempMax = newSettings.idealTempMax,
-                    maxWindComfort = newSettings.maxWindTolerance,
-                    maxRainComfort = newSettings.maxRainTolerance,
-                    themeMode = newSettings.themeMode,
-                    cardOrder = newSettings.cardOrder.joinToString(","),
-                    hiddenCards = newSettings.hiddenCards.joinToString(","),
-                    cardStyle = newSettings.cardStyle,
-                    isOnboardingCompleted = newSettings.isOnboardingCompleted,
-                    useGpsLocation = newSettings.useGpsLocation,
-                    notificationsEnabled = newSettings.notificationsEnabled,
-                    dailyBriefingEnabled = newSettings.dailyBriefingEnabled,
-                    rainAlertsEnabled = newSettings.rainAlertsEnabled,
-                    severeAlertsEnabled = newSettings.severeAlertsEnabled
-                )
-            )
-        }
+        viewModelScope.launch { weatherDao.saveUserPreferences(preferencesFor(newSettings)) }
     }
 
     fun updateExtendedPrefs(updated: ExtendedUserPrefs) {
