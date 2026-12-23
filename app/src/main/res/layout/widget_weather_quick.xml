@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="City"
+        android:text="@string/widget_city"
         android:textColor="#94A3B8"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -24,7 +24,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:includeFontPadding="false"
-        android:text="--°"
+        android:text="@string/widget_temperature_pending"
         android:textColor="#FFFFFF"
         android:textSize="32sp"
         android:textStyle="bold" />
@@ -35,7 +35,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="Clear"
+        android:text="@string/widget_clear"
         android:textColor="#38BDF8"
         android:textSize="11sp"
         android:textStyle="bold" />
@@ -44,8 +44,8 @@
         android:id="@+id/widget_high_low"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="H: --° L: --°"
+        android:text="@string/widget_temperature_range"
         android:textColor="#64748B"
-        android:textSize="10sp" />
+        android:textSize="12sp" />
 
 </LinearLayout>

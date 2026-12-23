@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.core.content.edit
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 if (uiState.isOnboarding || permissionPending) return@LaunchedEffect
                 val asked = "asked_for_notifications"
                 if (!uiState.userSettings.notificationsEnabled) {
-                    promptHistory.edit().remove(asked).apply()
+                    promptHistory.edit { remove(asked) }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     !promptHistory.getBoolean(asked, false) &&
                     ContextCompat.checkSelfPermission(
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         Manifest.permission.POST_NOTIFICATIONS
                     ) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    promptHistory.edit().putBoolean(asked, true).apply()
+                    promptHistory.edit { putBoolean(asked, true) }
                     permissionPending = true
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     return@LaunchedEffect

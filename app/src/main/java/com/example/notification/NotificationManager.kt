@@ -1,5 +1,6 @@
 package com.example.notification
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.PendingIntent
@@ -30,11 +31,8 @@ class NotificationManager(
 ) {
     companion object {
         const val CHANNEL_ID = "severe_weather_alerts"
-        const val CHANNEL_NAME = "Severe Weather Alerts"
         const val CHANNEL_BRIEFING_ID = "weather_briefing"
-        const val CHANNEL_BRIEFING_NAME = "Daily Weather Briefing"
         const val CHANNEL_RAIN_ID = "rain_alerts"
-        const val CHANNEL_RAIN_NAME = "Precipitation & Rain Alerts"
         private const val TAG = "NotificationManager"
     }
 
@@ -50,7 +48,7 @@ class NotificationManager(
     private fun markAlertNotified(key: String): Boolean {
         val added = notifiedAlertKeys.add(key)
         if (added) {
-            alertPrefs.edit().putStringSet("keys", notifiedAlertKeys.toSet()).apply()
+            alertPrefs.edit { putStringSet("keys", notifiedAlertKeys.toSet()) }
         }
         return added
     }
@@ -79,7 +77,7 @@ class NotificationManager(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val severeChannel = NotificationChannel(
                 CHANNEL_ID,
-                CHANNEL_NAME,
+                context.getString(com.example.R.string.notification_channel_severe),
                 AndroidSystemNotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "High-priority notifications for severe weather watches and warnings"
@@ -91,7 +89,7 @@ class NotificationManager(
 
             val briefingChannel = NotificationChannel(
                 CHANNEL_BRIEFING_ID,
-                CHANNEL_BRIEFING_NAME,
+                context.getString(com.example.R.string.notification_channel_briefing),
                 AndroidSystemNotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Morning and evening daily atmospheric briefings"
@@ -100,7 +98,7 @@ class NotificationManager(
 
             val rainChannel = NotificationChannel(
                 CHANNEL_RAIN_ID,
-                CHANNEL_RAIN_NAME,
+                context.getString(com.example.R.string.notification_channel_rain),
                 AndroidSystemNotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Timely alerts when rain, snow, or stormfronts approach your location"
@@ -273,7 +271,7 @@ class NotificationManager(
      */
     fun clearNotifiedAlerts() {
         notifiedAlertKeys.clear()
-        alertPrefs.edit().remove("keys").apply()
+        alertPrefs.edit { remove("keys") }
         _triggeredAlerts.value = emptyList()
     }
 

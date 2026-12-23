@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.core.content.edit
 import android.app.Application
 import android.os.Bundle
 import android.util.Log
@@ -50,7 +51,7 @@ class ForecastMetrics(private val app: Application) {
             enabled = false
             Log.w("ForecastMetrics", "Analytics choice could not be applied to Firebase")
         }
-        prefs.edit().putBoolean("enabled", enabled).apply()
+        prefs.edit { putBoolean("enabled", enabled) }
     }
 
     fun visible(state: WeatherUiState) {

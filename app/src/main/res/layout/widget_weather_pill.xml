@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
+    android:baselineAligned="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background_frosted"
@@ -24,7 +25,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="City"
+            android:text="@string/widget_city"
             android:textColor="#FFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -35,7 +36,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Clear Sky"
+            android:text="@string/widget_clear_sky"
             android:textColor="#38BDF8"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -44,9 +45,9 @@
             android:id="@+id/widget_updated_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Live"
+            android:text="@string/widget_live"
             android:textColor="#64748B"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <!-- Right column: Temperature, High/Low, Rain Risk -->
@@ -61,7 +62,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
-            android:text="--°"
+            android:text="@string/widget_temperature_pending"
             android:textColor="#FFFFFF"
             android:textSize="32sp"
             android:textStyle="bold" />
@@ -70,7 +71,7 @@
             android:id="@+id/widget_high_low"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="H: --° L: --°"
+            android:text="@string/widget_temperature_range"
             android:textColor="#94A3B8"
             android:textSize="11sp" />
 
@@ -78,9 +79,9 @@
             android:id="@+id/widget_details"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Rain: 0%"
+            android:text="@string/widget_rain_pending"
             android:textColor="#38BDF8"
-            android:textSize="10sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
 </LinearLayout>

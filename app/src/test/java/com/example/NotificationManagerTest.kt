@@ -231,7 +231,7 @@ class NotificationManagerTest {
 
         val channel = sysNotificationManager.getNotificationChannel(NotificationManager.CHANNEL_ID)
         assertNotNull("Notification channel must be created", channel)
-        assertEquals(NotificationManager.CHANNEL_NAME, channel.name)
+        assertEquals(context.getString(R.string.notification_channel_severe), channel.name)
 
         val notifications = shadowNotificationManager.allNotifications
         assertTrue(notifications.isNotEmpty())

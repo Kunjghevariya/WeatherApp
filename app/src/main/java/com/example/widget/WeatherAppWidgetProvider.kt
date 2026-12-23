@@ -1,5 +1,6 @@
 package com.example.widget
 
+import androidx.core.content.edit
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -137,16 +138,16 @@ object WidgetManager {
             val opacity = prefs.getFloat("widget_opacity", 0.85f)
 
             // Cache data
-            prefs.edit()
-                .putString("city", cityName)
-                .putString("temp", dTemp)
-                .putString("high", dHigh)
-                .putString("low", dLow)
-                .putString("condition", cond)
-                .putInt("rain", rain)
-                .putInt("wind", wind)
-                .putString("time", upTime)
-                .apply()
+            prefs.edit {
+                putString("city", cityName)
+                putString("temp", dTemp)
+                putString("high", dHigh)
+                putString("low", dLow)
+                putString("condition", cond)
+                putInt("rain", rain)
+                putInt("wind", wind)
+                putString("time", upTime)
+            }
 
             WidgetTelemetry(
                 city = cityName,
@@ -304,11 +305,11 @@ object WidgetManager {
         formFactorIndex: Int
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString("widget_theme", themeName)
-            .putFloat("widget_opacity", opacity)
-            .putInt("widget_form_factor", formFactorIndex)
-            .apply()
+        prefs.edit {
+            putString("widget_theme", themeName)
+            putFloat("widget_opacity", opacity)
+            putInt("widget_form_factor", formFactorIndex)
+        }
 
         // Immediately push custom styling to all placed widgets on the user's home screen
         updateAllWidgets(context)

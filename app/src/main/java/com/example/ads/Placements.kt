@@ -132,7 +132,7 @@ private fun NativeAdPlacement(
                             gravity = android.view.Gravity.CENTER_VERTICAL
                         }
                         val adBadge = TextView(context).apply {
-                            text = "Ad"
+                            setText(com.example.R.string.ad_badge)
                             textSize = 11f
                             setTextColor(accentColor)
                             setPadding(dp(6), dp(2), dp(6), dp(2))

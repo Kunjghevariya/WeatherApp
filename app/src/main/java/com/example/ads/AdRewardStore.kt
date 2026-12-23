@@ -1,5 +1,6 @@
 package com.example.ads
 
+import androidx.core.content.edit
 import android.content.Context
 
 /**
@@ -16,7 +17,7 @@ class AdRewardStore(context: Context) {
         // Guard against invalid/corrupted/restored timestamps far in the future
         val maxAllowed = nowEpochMs + (AdConfig.REWARD_DURATION_MS * 2)
         if (raw > maxAllowed) {
-            prefs.edit().remove(KEY_UNTIL).apply()
+            prefs.edit { remove(KEY_UNTIL) }
             return 0L
         }
         return raw
@@ -35,11 +36,11 @@ class AdRewardStore(context: Context) {
         nowEpochMs: Long = System.currentTimeMillis()
     ): Long {
         if (durationMs <= 0L) {
-            prefs.edit().remove(KEY_UNTIL).apply()
+            prefs.edit { remove(KEY_UNTIL) }
             return 0L
         }
         val until = nowEpochMs + durationMs
-        prefs.edit().putLong(KEY_UNTIL, until).apply()
+        prefs.edit { putLong(KEY_UNTIL, until) }
         return until
     }
 
@@ -61,15 +62,15 @@ class AdRewardStore(context: Context) {
     fun unlockWidgetTheme(themeName: String): Set<String> {
         val normalized = themeName.lowercase()
         val updated = getUnlockedWidgetThemes().toMutableSet().apply { add(normalized) }
-        prefs.edit().putStringSet(KEY_UNLOCKED_THEMES, updated).apply()
+        prefs.edit { putStringSet(KEY_UNLOCKED_THEMES, updated) }
         return updated
     }
 
     fun clear() {
-        prefs.edit()
-            .remove(KEY_UNTIL)
-            .remove(KEY_UNLOCKED_THEMES)
-            .apply()
+        prefs.edit {
+            remove(KEY_UNTIL)
+            remove(KEY_UNLOCKED_THEMES)
+        }
     }
 
     companion object {

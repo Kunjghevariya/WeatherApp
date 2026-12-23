@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.compose.runtime.Immutable
 
@@ -36,17 +37,17 @@ class ExtendedPreferencesStore(context: Context) {
     }
 
     fun save(updated: ExtendedUserPrefs) {
-        prefs.edit()
-            .putBoolean("conservative_aqi", updated.conservativeAqiGuidance)
-            .putInt("morning_hour", updated.morningBriefingHour)
-            .putInt("morning_minute", updated.morningBriefingMinute)
-            .putBoolean("evening_enabled", updated.eveningBriefingEnabled)
-            .putInt("evening_hour", updated.eveningBriefingHour)
-            .putBoolean("aqi_alerts", updated.aqiAlertsEnabled)
-            .putInt("aqi_threshold", updated.aqiAlertThreshold)
-            .putBoolean("quiet_enabled", updated.quietHoursEnabled)
-            .putInt("quiet_start", updated.quietStartHour)
-            .putInt("quiet_end", updated.quietEndHour)
-            .apply()
+        prefs.edit {
+            putBoolean("conservative_aqi", updated.conservativeAqiGuidance)
+            putInt("morning_hour", updated.morningBriefingHour)
+            putInt("morning_minute", updated.morningBriefingMinute)
+            putBoolean("evening_enabled", updated.eveningBriefingEnabled)
+            putInt("evening_hour", updated.eveningBriefingHour)
+            putBoolean("aqi_alerts", updated.aqiAlertsEnabled)
+            putInt("aqi_threshold", updated.aqiAlertThreshold)
+            putBoolean("quiet_enabled", updated.quietHoursEnabled)
+            putInt("quiet_start", updated.quietStartHour)
+            putInt("quiet_end", updated.quietEndHour)
+        }
     }
 }
