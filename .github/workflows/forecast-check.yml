@@ -48,3 +48,24 @@ jobs:
         if: "!cancelled() && hashFiles('app/build/outputs/apk/standard/debug/*.apk') != ''"
         timeout-minutes: 12
         run: bash scripts/test-emulator.sh
+
+      - name: Summarize Android lint findings
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          from collections import Counter
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          reports = sorted(Path("app/build/reports").glob("lint-results-*ebug.xml"))
+          if len(reports) != 1:
+              raise SystemExit("Expected a single Android debug lint report")
+          issues = ET.parse(reports[0]).getroot().findall("issue")
+          print("Lint findings", Counter(i.get("severity") for i in issues))
+          print("Lint categories", Counter(i.get("id") for i in issues))
+          for issue in issues:
+              loc = issue.find("location")
+              if loc is not None:
+                  file = loc.get("file", "").split("/src/")[-1]
+                  print("Finding", issue.get("id"), file, loc.get("line", "-"))
+          PYTHON

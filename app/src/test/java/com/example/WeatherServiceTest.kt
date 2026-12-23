@@ -3,6 +3,7 @@ package com.example
 import com.example.network.*
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -208,7 +209,7 @@ class WeatherServiceTest {
                     .protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .body(okhttp3.ResponseBody.create(null, "{}"))
+                    .body("{}".toResponseBody())
                     .build()
             }
             .build()

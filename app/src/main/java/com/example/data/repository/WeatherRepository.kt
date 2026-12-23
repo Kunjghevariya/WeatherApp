@@ -61,9 +61,7 @@ class WeatherRepository(
         val now = System.currentTimeMillis()
 
         // Cache valid for 30 minutes unless forceRefresh
-        val isCacheFresh = cachedEntity != null && (now - cachedEntity.fetchedAtEpochMs < 30 * 60 * 1000)
-
-        if (!forceRefresh && isCacheFresh && cachedEntity != null) {
+        if (!forceRefresh && cachedEntity != null && isForecastFresh(cachedEntity.fetchedAtEpochMs, now)) {
             try {
                 val parsed = metAdapter.fromJson(cachedEntity.jsonContent)
                 if (parsed != null) {
@@ -723,7 +721,9 @@ class WeatherRepository(
 
     private fun formatFreshnessAge(fetchedEpochMs: Long, status: FreshnessStatus): String {
         if (status == FreshnessStatus.REFRESHING) return "Updating live..."
-        val diffMin = ((System.currentTimeMillis() - fetchedEpochMs) / (60 * 1000)).toInt()
+        val now = System.currentTimeMillis()
+        if (fetchedEpochMs <= 0L || fetchedEpochMs > now) return "Update time unknown"
+        val diffMin = (now - fetchedEpochMs) / 60_000L
         return when {
             diffMin <= 1 -> "Updated just now"
             diffMin < 60 -> "Updated $diffMin min ago"
@@ -732,7 +732,9 @@ class WeatherRepository(
     }
 
     fun formatCachedAge(fetchedEpochMs: Long): String {
-        val diffMin = ((System.currentTimeMillis() - fetchedEpochMs) / (60 * 1000)).toInt()
+        val now = System.currentTimeMillis()
+        if (fetchedEpochMs <= 0L || fetchedEpochMs > now) return "Update time unknown"
+        val diffMin = (now - fetchedEpochMs) / 60_000L
         return when {
             diffMin <= 1 -> "1 min ago"
             diffMin < 60 -> "$diffMin min ago"

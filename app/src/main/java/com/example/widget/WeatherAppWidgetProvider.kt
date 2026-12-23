@@ -335,9 +335,7 @@ object WidgetManager {
                 else -> WeatherAppWidgetProvider::class.java
             }
             val myProvider = ComponentName(context, providerClass)
-            val supported = appWidgetManager?.isRequestPinAppWidgetSupported == true
-
-            if (supported && appWidgetManager != null) {
+            if (appWidgetManager?.isRequestPinAppWidgetSupported == true) {
                 val appCtx = context.applicationContext
                 val action = "com.example.widget.ACTION_WIDGET_PINNED_${System.currentTimeMillis()}"
                 val receiver = object : BroadcastReceiver() {

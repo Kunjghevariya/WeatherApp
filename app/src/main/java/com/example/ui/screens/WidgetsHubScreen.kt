@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Widgets
@@ -501,7 +501,7 @@ fun WidgetsHubScreen(
                                 .fillMaxWidth()
                                 .testTag("widget_pin_standard_button")
                         ) {
-                            Icon(Icons.Default.AddToHomeScreen, contentDescription = null, tint = tokens.onAccent)
+                            Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null, tint = tokens.onAccent)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Add to Home Screen",

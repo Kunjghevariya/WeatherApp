@@ -18,7 +18,7 @@ data class GeocodingLocation(
     val longitude: Double,
     val country: String? = null,
     val admin1: String? = null,
-    @Json(name = "timezone") val timezoneId: String? = "UTC"
+    @param:Json(name = "timezone") val timezoneId: String? = "UTC"
 )
 
 data class GeocodingResponse(
