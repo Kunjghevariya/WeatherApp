@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.domain.CityItem
 import com.example.domain.CuratedCities
 import com.example.ui.WeatherViewModel
 import com.example.ui.theme.RefDayCardSurface
@@ -80,24 +79,16 @@ fun LocationOnboardingDialog(
     val context = LocalContext.current
     val tokens = WeatherFlowThemeTokens.colors
     var isSearchingCity by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<CityItem>>(CuratedCities.defaultList.take(8)) }
-    var isSearchingNetwork by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(CitySearch()) }
+    val rendered = search
     var isResolvingGps by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(searchQuery, isSearchingCity) {
-        if (!isSearchingCity) return@LaunchedEffect
-        val trimmed = searchQuery.trim()
-        if (trimmed.isEmpty()) {
-            searchResults = CuratedCities.defaultList.take(8)
-            isSearchingNetwork = false
-            return@LaunchedEffect
-        }
-        isSearchingNetwork = true
+    LaunchedEffect(rendered.revision, isSearchingCity) {
+        if (!isSearchingCity || !rendered.loading) return@LaunchedEffect
         delay(350)
-        searchResults = CuratedCities.searchWorldwide(trimmed)
-        isSearchingNetwork = false
+        val cities = CuratedCities.searchWorldwide(rendered.query)
+        search = search.complete(rendered.revision, cities)
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -268,7 +259,10 @@ fun LocationOnboardingDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { isSearchingCity = false }) {
+                    IconButton(onClick = {
+                        search = search.edit("")
+                        isSearchingCity = false
+                    }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
@@ -288,8 +282,8 @@ fun LocationOnboardingDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                    value = rendered.query,
+                    onValueChange = { search = search.edit(it) },
                     placeholder = {
                         Text("Enter city name...", color = tokens.textSecondary)
                     },
@@ -298,12 +292,12 @@ fun LocationOnboardingDialog(
                     },
                     trailingIcon = {
                         when {
-                            isSearchingNetwork -> CircularProgressIndicator(
+                            rendered.loading -> CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
                                 color = tokens.accent
                             )
-                            searchQuery.isNotEmpty() -> IconButton(onClick = { searchQuery = "" }) {
+                            rendered.query.isNotEmpty() -> IconButton(onClick = { search = search.edit("") }) {
                                 Icon(Icons.Default.Close, contentDescription = "Clear", tint = tokens.textPrimary)
                             }
                         }
@@ -323,11 +317,17 @@ fun LocationOnboardingDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                if (!rendered.loading && rendered.results.isEmpty()) {
+                    Text("No matching city. Check the spelling or your connection.", color = tokens.textPrimary)
+                    OutlinedButton(onClick = { search = search.edit(search.query) }) {
+                        Text("Try again")
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(searchResults, key = { "${it.id}_${it.name}" }) { city ->
+                    items(rendered.results, key = { "${it.id}_${it.name}" }) { city ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = tokens.cardSurface,
@@ -336,6 +336,10 @@ fun LocationOnboardingDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
+                                    if (!isSearchingCity || !search.canSelect(rendered.revision, city)) {
+                                        return@clickable
+                                    }
+                                    search = search.edit("")
                                     viewModel.completeOnboardingWithCity(city, useGps = false)
                                     onDismiss()
                                 }

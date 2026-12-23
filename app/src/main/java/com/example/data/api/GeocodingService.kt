@@ -69,6 +69,8 @@ object GeocodingClient {
                     timezoneId = loc.timezoneId ?: "UTC"
                 )
             } ?: emptyList()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             emptyList()
         }

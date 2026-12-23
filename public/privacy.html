@@ -227,9 +227,9 @@
         <li><strong>Background Updates (Optional for Widgets &amp; Alerts):</strong> Used periodically via Android WorkManager solely to refresh active home screen widgets and dispatch timely severe storm warnings.</li>
       </ul>
       <div class="highlight-box">
-        <p><strong>🔒 4-Decimal Coordinate Truncation (~11m Precision):</strong> Before any geographic coordinate leaves your device to query atmospheric APIs, our engine strictly truncates latitude and longitude to exactly four decimal places. This ensures high meteorological accuracy without ever exposing your exact residential or street address.</p>
+        <p><strong>Location choices</strong> You can search for a city without granting device location. City searches can send your query to Open-Meteo. Weather requests include coordinates that can identify a precise area.</p>
       </div>
-      <p>We <strong>never</strong> record, log, or sell your location history. Location coordinates are strictly processed in-memory and cached locally on your device.</p>
+      <p>Saved places and cached forecasts are stored on your device.</p>
     </div>
 
     <div class="card">
@@ -238,14 +238,14 @@
       <ul>
         <li><strong>MET Norway (Meteorologisk Institutt):</strong> Primary atmospheric and precipitation forecasts are fetched from MET Norway's Locationforecast 2.0 API under Creative Commons Attribution 4.0 International (CC BY 4.0). Requests are transmitted over encrypted TLS.</li>
         <li><strong>Open-Meteo Air Quality &amp; CAMS:</strong> Atmospheric pollutant measurements (PM2.5, PM10, O₃, NO₂, CO) are fetched from Open-Meteo leveraging the European Copernicus Atmosphere Monitoring Service (CAMS) and NOAA models.</li>
-        <li><strong>Google Firebase Analytics (Google LLC):</strong> We collect aggregated, non-personalized operational metrics (such as crash telemetry, app cold start latency, and feature usage) to detect bugs and optimize performance. No advertising ID (AAID) is used to link your identity.</li>
+        <li><strong>Google Firebase Analytics (Google LLC):</strong> Analytics can process app usage, device information and identifiers to measure feature use.</li>
         <li><strong>Google AdMob (Google LLC)</strong> may show banner, native, video, app open, interstitial and optional rewarded ads. Google may process IP addresses, device identifiers, diagnostics and ad interactions for ad delivery, measurement and fraud prevention. WeatherFlow does not pass your selected city or GPS coordinates in ad requests. Where available, use You → Ad privacy options. See <a href="https://policies.google.com/technologies/partner-sites">Google’s data practices</a>.</li>
       </ul>
     </div>
 
     <div class="card">
       <h2>4. Local Storage &amp; Data Retention</h2>
-      <p>All user-configured preferences—including saved cities, thermal comfort limits, active temperature scales (°C/°F), and widget appearance configurations—are stored locally on your device in an encrypted Room SQLite database and DataStore preferences.</p>
+      <p>All user-configured preferences—including saved cities, thermal comfort limits, active temperature scales (°C/°F), and widget appearance configurations—are stored locally on your device by the app.</p>
       <p>You may purge all cached forecasts and saved places at any time by selecting "Clear Data / Storage" in your device's Android Application Settings.</p>
     </div>
 
@@ -253,8 +253,8 @@
       <h2>5. Google Play Data Safety Disclosures</h2>
       <ul>
         <li><strong>Location:</strong> Approximate and Precise Location collected for App Functionality, Personalization, and Widget Updates. Encrypted in transit. Not shared with third-party data brokers.</li>
-        <li><strong>App Info and Performance:</strong> Crash logs and diagnostic metrics collected via Firebase for stability analysis.</li>
-        <li><strong>Device or other IDs:</strong> Ephemeral Firebase installation tokens used strictly for analytics and crash prevention.</li>
+        <li><strong>App Info and Performance:</strong> SDKs may process app interactions and diagnostics.</li>
+        <li><strong>Device or other IDs:</strong> Analytics and advertising services can process identifiers according to their configuration and your choices.</li>
         <li><strong>Data Sale:</strong> We <strong>never</strong> sell your personal or device data.</li>
       </ul>
     </div>

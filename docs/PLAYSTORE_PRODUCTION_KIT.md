@@ -13,87 +13,35 @@
 ## 1. Google Play Store Listing & ASO Metadata
 
 ### App Title (Max 30 characters)
-```text
-WeatherFlow: Live Weather & AQI
-```
+
+WeatherFlow: City Forecast
 
 ### Short Description (Max 80 characters)
-```text
-Live accurate weather radar, rain planner, MET Norway forecast & air quality.
-```
+
+Choose a city, check the forecast and see when it was last updated.
 
 ### Full Description (Up to 4,000 characters)
-```text
-Experience precision atmospheric intelligence with WeatherFlow — the meteorologist-grade weather app built on scientific accuracy, transparent data models, and zero guesswork.
 
-Powered directly by MET Norway (Meteorologisk Institutt) and European Copernicus CAMS air quality systems, WeatherFlow gives you honest, localized weather predictions without synthetic estimates or deceptive minute-by-minute countdowns.
+Planning a walk or deciding when to head out? Search for a city and check the location shown above the forecast. You can choose a city manually if you prefer to leave location access off.
 
-🌦️ KEY FEATURES:
+Compare forecast periods for the city you selected. Check the update time before relying on a reading, especially after a connection interruption or a change of city.
 
-1. CERTIFIED MET NORWAY FORECASTS
-• Authentic Locationforecast 2.0 data models under Creative Commons BY 4.0.
-• Hyper-local hourly temperatures, precipitation probabilities, dew point, cloud cover, and wind velocity.
-• Multi-day temperature range predictions with provider model run timestamps.
+A saved forecast may be older than the conditions outside. Reconnect and check the timestamp again when you need a newer forecast.
 
-2. REAL CHEMICAL AIR QUALITY (US AQI & CAMS)
-• Live microgram pollutant measurements: Fine Particles (PM2.5), Coarse Particles (PM10), Ground Ozone (O₃), and Nitrogen Dioxide (NO₂).
-• Real EPA-standard US AQI index (0 to 500) with clear health category breakdowns.
-• Outdoor cardio and exercise safety ratings tailored to sensitive groups and athletic routines.
+WeatherFlow uses forecast data from MET Norway. Forecasts are estimates and can change. Check local authorities for weather warnings.
 
-3. SCIENTIFIC RAIN TIMING & CONVECTIVE UNCERTAINTY
-• Atmospheric convective precipitation cells fluctuate across kilometers. WeatherFlow provides realistic clustered rain prediction windows (e.g. 14:00 – 17:00) with peak intensity in mm/hr rather than guessing exact minutes.
-• Microburst moisture divergence warnings.
+### Category
 
-4. 5 MATERIAL YOU FROSTED GLASS WIDGETS
-• 1x1 Quick Glance: Instant temperature badge and condition icon.
-• 4x1 Modern Pill: Sleek horizontal bar with high/low and precipitation rate.
-• 2x2 Radial Dial: Circular gauge with thermal envelope, wind speed, and humidity.
-• 4x2 Forecast Matrix: Complete multi-day outlook with hourly projections.
-• 3x3 Atmospheric Radar: Radar glance, air quality meter, and astronomical sun path.
-• Interactive Widgets Studio: Configure background glass opacity (0–100%) and pure OLED dark mode.
+Weather. Verify the rating and the live listing for the intended track before submission.
 
-5. ASTRONOMICAL SOLAR & LUNAR TRACKER
-• Accurate Sunrise, Solar Noon, and Sunset calculations based on NOAA solar geometry.
-• Dynamic moon phase tracking: Waxing/Waning crescent, illumination percentage, and lunar cycle days.
+## 2. Data safety review for the standard build
 
-6. BAROMETER & PRESSURE TREND ANALYSIS
-• Real-time barometric pressure in hPa with 3-hour delta analysis.
-• Rapid pressure drop indicators for approaching squalls and frontal systems.
+Review the installed artifact and SDK configuration with the release owner. Record the tested version, consent state and network observations before transferring answers into Play Console.
 
-7. ACTIVITY PLANNER & PERSONAL THERMAL ENVELOPE
-• Set your personal comfort temperature range (e.g. 16°C – 24°C).
-• Real-time suitability scores (0–100%) for Running, Cycling, Walking, and Outdoor Workouts.
-
-🔒 PRIVACY & DATA SAFETY:
-• Coordinates rounded to 4 decimals (~11 meters) on-device before querying weather APIs. We never record or track your exact residential address.
-• Zero sale or brokering of user data to third-party data aggregators.
-• Full compliance with Google Play Data Safety policies and GDPR standards.
-
-Download WeatherFlow today for honest, beautiful, and transparent weather intelligence.
-```
-
-### Categorization & Tags
-- **Application Category:** Weather
-- **Content Rating:** Everyone (PEGI 3 / ESRB Everyone)
-- **High-Intent Search Tags:** weather radar, air quality index, MET Norway, rain planner, live weather widgets, AQI PM2.5, barometer pressure tracker, offline weather forecast.
-
----
-
-## 2. Google Play Console Data Safety Form Guide
-
-| Data Category | Collected? | Shared? | Purpose | Retention / Deletion |
-| :--- | :--- | :--- | :--- | :--- |
-| **Location (Approximate & Precise)** | Yes | No (Processed Ephemerally) | App functionality, Personalization, Widget forecast updates | Coordinates are rounded to 4 decimals (~11m); not stored permanently on remote servers |
-| **App Info and Performance (Crash logs, diagnostics)** | Yes | No | Analytics & Crash Reporting via Google Firebase | Retained per Firebase standard retention policies |
-| **Device or other IDs** | Yes | No | Firebase Installation ID for analytics & notifications | Ephemeral; reset upon app uninstall |
-| **Personal Info (Name, Email, Phone)** | **No** | **No** | N/A | None collected |
-| **Financial / Payment Info** | **No** | **No** | N/A | None collected |
-
-- **Security Practices:**
-  - Data is encrypted in transit over HTTPS / TLS.
-  - Users can request deletion of data by clearing app storage in Android Settings.
-
----
+- Check manual city search with device location denied. Search terms go to Open-Meteo for geocoding. Forecast and air-quality requests can include coordinates. Test location granted, denied and revoked.
+- Verify MET Norway attribution, displayed city and update time after a city change, a failed refresh and reconnecting.
+- Inspect Firebase Analytics and Google Mobile Ads separately, including identifiers, app interactions, diagnostics, ad choices, recipients and retention. Record actual behavior before and after a choice. The build file alone cannot determine Play answers.
+- Clearing app storage removes local data. Verify processor retention and requests for deletion separately.
 
 ## 3. AdMob app-ads.txt Setup & Verification
 
