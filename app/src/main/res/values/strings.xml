@@ -6,9 +6,9 @@
     <string name="notification_channel_rain">Precipitation &amp; Rain Alerts</string>
     <string name="notification_channel_severe">Severe Weather Alerts</string>
     <string name="widget_live">Live</string>
-    <string name="widget_temperature_pending">--°</string>
+    <string name="widget_temperature_pending">—°</string>
     <string name="widget_clear_sky">Clear Sky</string>
-    <string name="widget_temperature_range">H: --°  L: --°</string>
+    <string name="widget_temperature_range">H: —°  L: —°</string>
     <string name="widget_open_forecast">Tap to open atmospheric forecast</string>
     <string name="widget_city">City</string>
     <string name="widget_clear">Clear</string>
