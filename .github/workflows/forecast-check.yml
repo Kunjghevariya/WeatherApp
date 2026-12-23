@@ -32,7 +32,19 @@ jobs:
             keytool -genkeypair -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10 -dname "CN=CI Debug"
           fi
       - name: Compile, test and lint debug
-        run: bash gradlew --no-daemon --max-workers=2 --continue :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+        run: |
+          if ! bash gradlew --no-daemon --max-workers=2 --continue :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug; then
+            # Only retry runtime SDK downloads. Keep assertion and build failures visible.
+            reports=app/build/test-results/testStandardDebugUnitTest
+            grep -qr 'MavenArtifactFetcher' "$reports" || exit 1
+            grep -h 'java.io.IOException:' "$reports"/*.xml | head -3 || true
+            sleep 10
+            JAVA_TOOL_OPTIONS=-Drobolectric.dependency.repo.url=https://repo1.maven.org/maven2 \
+              bash gradlew --no-daemon --max-workers=2 --continue :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug
+          fi
       - name: Check offline city selection and restart on Android 14
+        if: "!cancelled() && hashFiles('app/build/outputs/apk/standard/debug/*.apk') != ''"
         timeout-minutes: 12
         run: bash scripts/test-emulator.sh
