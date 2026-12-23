@@ -86,10 +86,10 @@ import kotlin.math.abs
 fun PlacesScreen(
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
+    modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onCitySelectedNavigateHome: () -> Unit = onBack,
     scrollToTopSignal: Int = 0,
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val tokens = WeatherFlowThemeTokens.colors

@@ -68,9 +68,9 @@ import com.example.ui.theme.WeatherFlowThemeTokens
 fun PlannerScreen(
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
+    modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    modifier: Modifier = Modifier
 ) {
     val weatherData = uiState.weatherData
     val settings = uiState.userSettings

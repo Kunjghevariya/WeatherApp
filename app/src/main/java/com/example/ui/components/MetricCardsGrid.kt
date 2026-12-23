@@ -135,8 +135,8 @@ private fun MetricTile(
     value: String,
     subtitle: String,
     icon: ImageVector,
+    modifier: Modifier = Modifier,
     iconRotation: Float = 0f,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     AtmosphericCard(

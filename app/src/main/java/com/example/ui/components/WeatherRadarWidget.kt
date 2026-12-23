@@ -56,11 +56,11 @@ fun WeatherRadarWidget(
     current: CurrentWeather,
     rainWindow: RainWindow,
     cityName: String,
+    modifier: Modifier = Modifier,
     hourly: List<HourlyPoint> = emptyList(),
     precipUnit: String = "mm",
     windUnit: String = "kmh",
     onExploreForecast: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     var selectedLayer by remember { mutableStateOf(WeatherModelLayer.RAIN) }

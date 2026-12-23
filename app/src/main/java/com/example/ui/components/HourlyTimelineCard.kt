@@ -40,8 +40,8 @@ fun HourlyTimelineCard(
     tempUnit: String,
     windUnit: String,
     onHourSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     onViewFullForecast: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     val window = remember(hourlyList) { hourlyList.take(24) }

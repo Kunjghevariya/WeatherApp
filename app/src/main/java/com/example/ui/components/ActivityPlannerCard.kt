@@ -76,8 +76,8 @@ fun activityScoreColor(ratingLabel: String): Color {
 fun ActivitySelectorRow(
     selectedActivity: ActivityType,
     onActivitySelected: (ActivityType) -> Unit,
+    modifier: Modifier = Modifier,
     testTagPrefix: String = "activity_chip_",
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     LazyRow(

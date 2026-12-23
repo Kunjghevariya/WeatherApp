@@ -43,9 +43,9 @@ import java.util.Locale
 @Composable
 fun AirQualityHealthWidget(
     airQuality: AirQualityData,
+    modifier: Modifier = Modifier,
     conservativeGuidance: Boolean = false,
     onConservativeGuidanceChanged: ((Boolean) -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     var showPollutants by remember { mutableStateOf(false) }

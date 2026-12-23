@@ -123,10 +123,10 @@ fun HomeScreen(
     onNavigateToTrustCenter: () -> Unit,
     onNavigateToPlanner: () -> Unit,
     onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateToWidgets: () -> Unit = {},
     onNavigateToForecast: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    modifier: Modifier = Modifier
 ) {
     val weatherData = uiState.weatherData
     val userSettings = uiState.userSettings

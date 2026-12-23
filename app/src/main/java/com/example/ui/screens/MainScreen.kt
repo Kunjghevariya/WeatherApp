@@ -87,8 +87,8 @@ fun NavigationHost(
     onNavigateToTab: (MainTab) -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToWidgets: () -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateToTrustCenter: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val reducedMotion = uiState.userSettings.reducedMotion
     Box(

@@ -78,12 +78,12 @@ import com.example.ui.theme.WeatherFlowThemeTokens
 fun YouScreen(
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
+    modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onNavigateToWidgets: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onNavigateToTrustCenter: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     val spacing = WeatherFlowThemeTokens.spacing

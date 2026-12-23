@@ -274,8 +274,8 @@ fun AtmosphericLineChart(
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
     chartDescription: String,
+    modifier: Modifier = Modifier,
     secondaryLineColor: Color? = null,
-    modifier: Modifier = Modifier
 ) {
     val tokens = WeatherFlowThemeTokens.colors
     if (points.size < 2) return

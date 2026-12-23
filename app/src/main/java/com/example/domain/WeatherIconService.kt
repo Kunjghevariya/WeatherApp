@@ -1,5 +1,6 @@
 package com.example.domain
 
+import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.Color
@@ -282,7 +283,7 @@ object WeatherIconService {
 @androidx.compose.runtime.Composable
 fun WeatherSymbolIcon(
     symbolCode: String?,
-    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    modifier: Modifier = Modifier,
     tint: Color? = null,
     contentDescription: String? = null
 ) {

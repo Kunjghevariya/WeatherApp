@@ -81,9 +81,9 @@ private enum class ForecastChartMetric(val label: String) {
 fun TimelineScreen(
     uiState: WeatherUiState,
     viewModel: WeatherViewModel,
+    modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     scrollToTopSignal: Int = 0,
-    modifier: Modifier = Modifier
 ) {
     val weatherData = uiState.weatherData
     val hourlyList = remember(weatherData?.hourly) { weatherData?.hourly?.take(24).orEmpty() }

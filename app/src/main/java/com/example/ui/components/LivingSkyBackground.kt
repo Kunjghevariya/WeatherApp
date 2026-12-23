@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,6 +105,7 @@ fun LivingSkyBackground(
     condition: WeatherConditionType,
     isDaytime: Boolean,
     reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
     symbolCode: String? = null,
     latitude: Double = 0.0,
     longitude: Double = 0.0,
@@ -113,7 +115,6 @@ fun LivingSkyBackground(
     windSpeedKmh: Double = 10.0,
     themeOverride: String = "auto",
     intensity: SkyIntensity = SkyIntensity.IMMERSIVE,
-    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -186,7 +187,7 @@ fun LivingSkyBackground(
             label = "WaveDrift"
         )
     } else {
-        remember { mutableStateOf(0.18f) }
+        remember { mutableFloatStateOf(0.18f) }
     }
 
     val particleProgressState = if (
@@ -216,7 +217,7 @@ fun LivingSkyBackground(
             label = "ParticlePhase"
         )
     } else {
-        remember { mutableStateOf(0f) }
+        remember { mutableFloatStateOf(0f) }
     }
 
     // Reusable Path & Paint objects for zero per-frame allocations
