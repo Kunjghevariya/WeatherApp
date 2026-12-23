@@ -68,4 +68,6 @@ jobs:
               if loc is not None:
                   file = loc.get("file", "").split("/src/")[-1]
                   print("Finding", issue.get("id"), file, loc.get("line", "-"), issue.get("message", "")[:250])
+          if issues:
+              raise SystemExit("Expected a clean WeatherFlow Android lint report")
           PYTHON
