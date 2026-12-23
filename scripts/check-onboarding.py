@@ -18,13 +18,16 @@ def shell(*args):
 def wait_for(label):
     for _ in range(10):
         try:
-            shell("uiautomator", "dump", "/data/local/tmp/weather-view.xml")
+            output = shell("uiautomator", "dump", "/data/local/tmp/weather-view.xml")
+            if "dumped" not in output.lower():
+                time.sleep(1)
+                continue
             tree = ET.fromstring(shell("cat", "/data/local/tmp/weather-view.xml"))
         except (subprocess.SubprocessError, ET.ParseError):
             time.sleep(1)
             continue
         for node in tree.iter("node"):
-            if label in (node.get("text"), node.get("content-desc")):
+            if label in (node.get("text"), node.get("content-desc"), node.get("resource-id")):
                 return node
         time.sleep(1)
     raise RuntimeError("Expected control not found: " + label)
@@ -39,7 +42,7 @@ def tap(label):
 def start():
     result = shell("am", "start", "-W", "-n", PACKAGE + "/com.example.MainActivity")
     print(result, flush=True)
-    if "Status: ok" not in result:
+    if "Status: ok" not in result or "Activity: " + PACKAGE + "/" not in result:
         raise RuntimeError("Android did not confirm launch")
 
 
@@ -73,7 +76,9 @@ if __name__ == "__main__":
     wait_for("Use my location")
     tap("Search for a city")
     tap("London")
-    time.sleep(6)
+    # Android 14 leaves the system permission activity on top until the user responds.
+    tap("com.android.permissioncontroller:id/permission_deny_button")
+    time.sleep(3)
     if not shell("pidof", PACKAGE).strip():
         raise RuntimeError("App exited after selection")
     shell("am", "force-stop", PACKAGE)
@@ -83,4 +88,12 @@ if __name__ == "__main__":
     time.sleep(6)
     if not shell("pidof", PACKAGE).strip():
         raise RuntimeError("App exited on relaunch")
-    print("Offline onboarding, cancellation, city persistence and relaunch passed")
+    shell("uiautomator", "dump", "/data/local/tmp/relaunch.xml")
+    tree = ET.fromstring(shell("cat", "/data/local/tmp/relaunch.xml"))
+    nodes = list(tree.iter("node"))
+    if not any(node.get("package") == PACKAGE for node in nodes):
+        raise RuntimeError("WeatherFlow did not resume to the foreground")
+    if any("permissioncontroller" in node.get("package", "") or
+           "Search for a city" in (node.get("text"), node.get("content-desc")) for node in nodes):
+        raise RuntimeError("Onboarding or a denied permission request repeated")
+    print("Offline onboarding, cancellation, notification denial, city persistence and relaunch passed")

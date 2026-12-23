@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -52,7 +53,8 @@ class MainActivity : ComponentActivity() {
             null
         }
         setContent {
-            var permissionPending by remember { mutableStateOf(false) }
+            var permissionPending by rememberSaveable { mutableStateOf(false) }
+            val promptHistory = remember { getPreferences(MODE_PRIVATE) }
             val uiState by weatherViewModel.uiState.collectAsStateWithLifecycle()
             var skyIntensity by remember { mutableStateOf(SkyIntensity.IMMERSIVE) }
 
@@ -60,28 +62,26 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestPermission()
             ) { _ -> permissionPending = false }
 
-            // Request notification permission contextually after onboarding when notifications are enabled
-            LaunchedEffect(uiState.isOnboarding, uiState.userSettings.notificationsEnabled) {
-                if (!uiState.isOnboarding &&
-                    uiState.userSettings.notificationsEnabled &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            // A denial must survive relaunch. A later explicit off/on choice can ask again.
+            LaunchedEffect(uiState.isOnboarding, uiState.userSettings.notificationsEnabled, permissionPending) {
+                if (uiState.isOnboarding || permissionPending) return@LaunchedEffect
+                val asked = "asked_for_notifications"
+                if (!uiState.userSettings.notificationsEnabled) {
+                    promptHistory.edit().remove(asked).apply()
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !promptHistory.getBoolean(asked, false) &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    if (ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        permissionPending = true
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    promptHistory.edit().putBoolean(asked, true).apply()
+                    permissionPending = true
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    return@LaunchedEffect
                 }
-            }
-
-            LaunchedEffect(uiState.isOnboarding, permissionPending) {
-                if (!uiState.isOnboarding && !permissionPending) {
-                    // Permission requests and UMP dialogs must never overlap.
-                    ads?.enableConsentForm()
-                }
+                // Wait for the system prompt to close before showing a consent dialog.
+                ads?.enableConsentForm()
             }
             LaunchedEffect(uiState.weatherData != null) {
                 if (uiState.weatherData != null) {
