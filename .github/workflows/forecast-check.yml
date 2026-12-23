@@ -1,15 +1,18 @@
 name: Forecast checks
 on:
+  push:
+    branches: [main, master, 'fix/companybrain-v9-1-readiness']
   pull_request:
-    paths:
-      - 'app/src/**'
-      - '.github/workflows/forecast-check.yml'
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -18,8 +21,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           packages: 'platform-tools platforms;android-36.1 build-tools;36.0.0'
-      - name: Compile and check the debug variant
-        run: bash gradlew --no-daemon --continue :app:testStandardDebugUnitTest :app:lintStandardDebug
+      - name: Create a disposable local debug key
+        run: |
+          if [ ! -e debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10 -dname "CN=CI Debug"
+          fi
+      - name: Compile, test and lint debug
+        run: bash gradlew --no-daemon --max-workers=2 --continue :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug
