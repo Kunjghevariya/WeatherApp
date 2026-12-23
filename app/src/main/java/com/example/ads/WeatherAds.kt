@@ -441,7 +441,7 @@ class WeatherAds(private val host: ComponentActivity) : DefaultLifecycleObserver
         val epoch = generation
         placementStates[placement] = AdLifecycleState.LOADING
 
-        val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(host, widthDp)
+        val adSize = AdSize.getLargeAnchoredAdaptiveBannerAdSize(host, widthDp)
         val adView = AdView(host).apply {
             adUnitId = AdConfig.unitIdFor(placement)
             setAdSize(adSize)

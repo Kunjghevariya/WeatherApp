@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,8 +123,12 @@ fun TimeTravelScrubber(
                 }
             }
 
+            val slider = remember(maxHours) {
+                SliderState(activeIndex.toFloat(), trackRange = 0f..maxHours.toFloat())
+            }
+            slider.value = activeIndex.toFloat()
             Slider(
-                value = activeIndex.toFloat(),
+                state = slider,
                 onValueChange = { raw ->
                     val next = raw.toInt().coerceIn(0, maxHours)
                     if (next != activeIndex) {
@@ -133,8 +138,6 @@ fun TimeTravelScrubber(
                         onHourChanged(if (next == 0) null else next)
                     }
                 },
-                valueRange = 0f..maxHours.toFloat(),
-                steps = 0,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = activeTrack,

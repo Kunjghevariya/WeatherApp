@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -637,10 +638,11 @@ private fun SliderRow(
                 style = MaterialTheme.typography.bodySmall.copy(color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
             )
         }
+        val slider = remember(range) { SliderState(value, trackRange = range) }
+        slider.value = value
         Slider(
-            value = value,
+            state = slider,
             onValueChange = onValueChange,
-            valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = tokens.accent,
                 activeTrackColor = tokens.accent,
