@@ -290,8 +290,10 @@ fun LocationOnboardingDialog(
                 OutlinedTextField(
                     enabled = !savingCity,
                     value = rendered.query,
-                    onValueChange = { statusMessage = null
-                        search = search.edit(it) },
+                    onValueChange = {
+                        statusMessage = null
+                        search = search.edit(it)
+                    },
                     placeholder = {
                         Text("Enter city name...", color = tokens.textSecondary)
                     },

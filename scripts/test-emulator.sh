@@ -6,9 +6,14 @@ export ANDROID_SERIAL=emulator-5554
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 if adb devices | grep -q '^emulator-5554'; then exit 1; fi
 image='system-images;android-34;google_apis;x86_64'
-sdkmanager "emulator" "$image" >/dev/null
+# Use the stable AVD manager independently of the runner's bundled SDK tools.
+# Tools 22 can fail looking for a devices.xml that this system image lacks.
+sdkmanager "cmdline-tools;19.0" "emulator" "$image" >/dev/null
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-echo no | avdmanager create avd --name release-check --package "$image" --device pixel_5
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+"$ANDROID_HOME/cmdline-tools/19.0/bin/avdmanager" create avd --force --name release-check --package "$image" --device pixel_5 <<<no
+test -f "$ANDROID_AVD_HOME/release-check.ini"
 emulator -avd release-check -port 5554 -no-snapshot -no-window -noaudio -no-boot-anim \
   -gpu swiftshader_indirect -no-metrics -cores 2 > "$RUNNER_TEMP/boot.log" 2>&1 &
 pid=$!
