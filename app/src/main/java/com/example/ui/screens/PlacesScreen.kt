@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +63,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -73,6 +76,7 @@ import com.example.ui.WeatherUiState
 import com.example.ui.WeatherViewModel
 import com.example.ui.components.AtmosphericCard
 import com.example.ui.components.CardSectionHeader
+import com.example.ui.components.CitySearch
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.RefDaySkyUpper
 import com.example.ui.theme.RefNightMid
@@ -95,10 +99,14 @@ fun PlacesScreen(
     val tokens = WeatherFlowThemeTokens.colors
     val spacing = WeatherFlowThemeTokens.spacing
 
-    var searchQuery by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf(CitySearch(CuratedCities.defaultList.take(12))) }
+    // Keep the row's revision even if a new query arrives before its click runs.
+    val rendered = search
+    val searchQuery = rendered.query
+    val isSearching = rendered.loading
+    val searchResults = rendered.results
+    BackHandler(enabled = searchQuery.isNotEmpty()) { search = search.edit("") }
     var locationStatusMessage by remember { mutableStateOf<String?>(null) }
-    var searchResults by remember { mutableStateOf<List<CityItem>>(CuratedCities.defaultList.take(12)) }
-    var isSearching by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showCompare by remember { mutableStateOf(false) }
     var compareCityA by remember(uiState.savedCities) { mutableStateOf(uiState.savedCities.getOrNull(0)) }
@@ -113,18 +121,11 @@ fun PlacesScreen(
         }
     }
 
-    // Debounced worldwide search with automatic coroutine cancellation
-    LaunchedEffect(searchQuery) {
-        val trimmed = searchQuery.trim()
-        if (trimmed.isEmpty()) {
-            searchResults = CuratedCities.defaultList.take(12)
-            isSearching = false
-            return@LaunchedEffect
-        }
-        isSearching = true
+    LaunchedEffect(rendered.revision) {
+        if (!rendered.loading) return@LaunchedEffect
         delay(350)
-        searchResults = CuratedCities.searchWorldwide(trimmed)
-        isSearching = false
+        val cities = CuratedCities.searchWorldwide(rendered.query.trim())
+        search = search.complete(rendered.revision, cities)
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -273,10 +274,11 @@ fun PlacesScreen(
         item(key = "city_search") {
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = { search = search.edit(it) },
+                label = { Text("City search") },
                 placeholder = {
                     Text(
-                        text = "Search any city worldwide...",
+                        text = "City or town",
                         style = MaterialTheme.typography.bodyMedium.copy(color = tokens.textTertiary)
                     )
                 },
@@ -288,18 +290,9 @@ fun PlacesScreen(
                     )
                 },
                 trailingIcon = {
-                    when {
-                        isSearching -> CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = tokens.accent
-                        )
-                        searchQuery.isNotEmpty() -> IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
-                                tint = tokens.textPrimary
-                            )
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { search = search.edit("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = tokens.textPrimary)
                         }
                     }
                 },
@@ -319,8 +312,8 @@ fun PlacesScreen(
             )
         }
 
-        // Saved Cities Section
-        item(key = "saved_cities_header") {
+        // Keep results adjacent to the field regardless of the number of saved cities.
+        if (searchQuery.isBlank()) item(key = "saved_cities_header") {
             Text(
                 text = "Saved locations",
                 style = MaterialTheme.typography.titleSmall.copy(
@@ -330,16 +323,16 @@ fun PlacesScreen(
             )
         }
 
-        if (uiState.savedCities.isEmpty()) {
+        if (searchQuery.isBlank() && uiState.savedCities.isEmpty()) {
             item(key = "saved_cities_empty") {
                 AtmosphericCard {
                     Text(
-                        text = "No saved locations yet. Search for a city below or use your current location.",
+                        text = "No saved locations yet. Search for a city above or use your current location.",
                         style = MaterialTheme.typography.bodyMedium.copy(color = tokens.textSecondary)
                     )
                 }
             }
-        } else {
+        } else if (searchQuery.isBlank()) {
             items(
                 items = uiState.savedCities,
                 key = { "saved_${it.id}" }
@@ -449,7 +442,7 @@ fun PlacesScreen(
         }
 
         // City Comparison Section (when 2+ cities are saved)
-        if (uiState.savedCities.size >= 2) {
+        if (searchQuery.isBlank() && uiState.savedCities.size >= 2) {
             item(key = "city_comparison") {
                 AtmosphericCard {
                     Row(
@@ -515,7 +508,14 @@ fun PlacesScreen(
         // Search Results Section
         item(key = "search_results_header") {
             Text(
-                text = if (searchQuery.isBlank()) "Popular cities" else "Search results",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                text = when {
+                    searchQuery.isBlank() -> "Popular cities"
+                    isSearching -> "Searching…"
+                    searchResults.isEmpty() -> "No results"
+                    searchResults.size == 1 -> "1 matching city"
+                    else -> "${searchResults.size} matching cities"
+                },
                 style = MaterialTheme.typography.titleSmall.copy(
                     color = tokens.textPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -526,10 +526,19 @@ fun PlacesScreen(
         if (searchResults.isEmpty() && !isSearching) {
             item(key = "search_empty") {
                 AtmosphericCard {
-                    Text(
-                        text = "No matching cities found for \"$searchQuery\". Try another city name or check your connection.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = tokens.textSecondary)
-                    )
+                    Column {
+                        Text(
+                            text = "Check the spelling or your connection, then try again.",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = tokens.textSecondary)
+                        )
+                        TextButton(
+                            enabled = !isSearching,
+                            onClick = {
+                                if (search.revision == rendered.revision) search = search.edit(rendered.query)
+                            },
+                            modifier = Modifier.testTag("retry_city_search")
+                        ) { Text("Try again", color = tokens.accent) }
+                    }
                 }
             }
         } else {
@@ -553,6 +562,7 @@ fun PlacesScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
+                            if (!search.canSelect(rendered.revision, item)) return@clickable
                             viewModel.selectCity(item)
                             if (!isDuplicate) viewModel.addCityToSaved(item)
                             onCitySelectedNavigateHome()
@@ -582,7 +592,9 @@ fun PlacesScreen(
 
                         if (!isDuplicate) {
                             TextButton(
-                                onClick = { viewModel.addCityToSaved(item) },
+                                onClick = {
+                                    if (search.canSelect(rendered.revision, item)) viewModel.addCityToSaved(item)
+                                },
                                 modifier = Modifier.testTag("add_favorite_${item.id}")
                             ) {
                                 Icon(

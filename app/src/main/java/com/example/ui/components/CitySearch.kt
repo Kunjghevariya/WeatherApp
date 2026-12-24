@@ -6,14 +6,19 @@ import com.example.domain.CuratedCities
 // Each edit (including clearing, backing out or retrying the same query)
 // invalidates both in-flight results and click handlers from older rows.
 internal data class CitySearch(
+    private val suggestions: List<CityItem> = CuratedCities.defaultList.take(8),
     val revision: Long = 0,
     val query: String = "",
-    val results: List<CityItem> = CuratedCities.defaultList.take(8),
+    val results: List<CityItem> = suggestions,
     val loading: Boolean = false,
 ) {
     fun edit(text: String): CitySearch =
-        if (text.isBlank()) CitySearch(revision + 1, text)
-        else CitySearch(revision + 1, text, emptyList(), true)
+        copy(
+            revision = revision + 1,
+            query = text,
+            results = if (text.isBlank()) suggestions else emptyList(),
+            loading = text.isNotBlank(),
+        )
 
     fun complete(request: Long, cities: List<CityItem>): CitySearch {
         if (request != revision || !loading) return this

@@ -39,4 +39,19 @@ class CitySearchTest {
         assertEquals(CuratedCities.defaultList.take(8), cleared.results)
         assertSame(cleared, cleared.complete(retry.revision, emptyList()))
     }
+
+    @Test fun placesRestoresAllSuggestionsAndRejectsQueuedActionsAfterClear() {
+        val suggestions = CuratedCities.defaultList.take(12)
+        val places = CitySearch(suggestions)
+        val pending = places.edit("Lon")
+        val rows = pending.complete(pending.revision, listOf(city))
+        assertTrue(rows.canSelect(rows.revision, city))
+        val retry = rows.edit("Lon")
+        assertTrue(retry.results.isEmpty())
+        assertFalse(retry.canSelect(rows.revision, city))
+        val cleared = retry.edit("")
+        assertEquals(suggestions, cleared.results)
+        assertFalse(cleared.canSelect(rows.revision, city))
+        assertSame(cleared, cleared.complete(retry.revision, listOf(city)))
+    }
 }
