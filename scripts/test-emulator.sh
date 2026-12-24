@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # A fresh, offline emulator only. Never target a developer's phone.
-[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
+if [[ "${LOCAL_CI_EMULATOR:-0}" == 1 ]]; then
+  [[ "$(uname -s)" == Linux && -r /dev/kvm && -w /dev/kvm ]]
+  RUNNER_TEMP=$(mktemp -d)
+else
+  [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
+fi
 export ANDROID_SERIAL=emulator-5554
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 if adb devices | grep -q '^emulator-5554'; then exit 1; fi
 image='system-images;android-34;google_apis;x86_64'
 # Use the stable AVD manager independently of the runner's bundled SDK tools.
 # Tools 22 can fail looking for a devices.xml that this system image lacks.
-sdkmanager "cmdline-tools;19.0" "emulator" "$image" >/dev/null
-sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+if [[ "${LOCAL_CI_EMULATOR:-0}" != 1 ]]; then
+  sdkmanager "cmdline-tools;19.0" "emulator" "$image" >/dev/null
+  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+fi
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 "$ANDROID_HOME/cmdline-tools/19.0/bin/avdmanager" create avd --force --name release-check --package "$image" --device pixel_5 <<<no
