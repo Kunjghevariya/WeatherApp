@@ -19,7 +19,9 @@ if [[ "$phase" != checks ]]; then
   fi
   export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
   gradle() {
-    bash gradlew --no-daemon --max-workers=2 --continue "$@"
+    bash gradlew --no-daemon --no-parallel --max-workers=1 --continue \
+      -Pkotlin.compiler.execution.strategy=in-process \
+      "-Dorg.gradle.jvmargs=${LOCAL_CI_JVMARGS:--Xmx2048m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8}" "$@"
   }
   check gradle :app:testStandardDebugUnitTest :app:assembleStandardDebug :app:lintStandardDebug
   check python3 - <<'PYTHON'
